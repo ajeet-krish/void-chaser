@@ -21,7 +21,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | Phase | Description | Status |
 |-------|-------------|--------|
 | 0 | Environment gate, type contract and architecture docs | Complete |
-| 1 | Solar system sandbox with photo textures and instanced objects | In Progress |
-| 2 | Assisted free flight and warp transit | Pending |
-| 3 | Sant.ai Flight Director layer and MCP bridge | Pending |
-| 4 | Polish, performance and deploy to codebase 843 | Pending |
+| 1 | Solar system sandbox with photo textures and instanced objects | Complete |
+| 2 | Assisted free flight and warp transit | Complete |
+| 3 | Sant.ai Flight Director layer and MCP bridge | Complete |
+| 4 | Visual upgrades, review fixes and deploy to codebase 843 | Complete |
