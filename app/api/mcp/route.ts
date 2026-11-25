@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { DEFAULT_CFG, PRESETS } from "../../../src/lib/presets";
 import { runAnalyticChecks } from "../../../src/lib/verify-ts";
+import { BODIES, DEBRIS_FIELDS, TEXTURE_MANIFEST, TLE_SOURCES } from "../../../src/game/system";
+import { BAKED_ANSWERS, DIRECTOR_META, MISSION_CARD } from "../../../src/game/director-data";
 
 export const runtime = "nodejs";
 
@@ -70,13 +72,35 @@ const TOOLS: ToolSpec[] = [
       "Run deterministic analytic checks (circular orbit, escape velocity, energy conservation) in TypeScript mirroring the Rust kernel tests, and return the results with an allPassed flag.",
     inputSchema: emptySchema(),
   },
+  {
+    name: "get_system_catalog",
+    description:
+      "Return the Starfarer solar system body catalog, debris fields, texture credits and pinned TLE sources.",
+    inputSchema: emptySchema(),
+  },
+  {
+    name: "get_director",
+    description:
+      "Return Flight Director provenance, the daily mission card and the pre generated grounded answer corpus from Santai agent 366.",
+    inputSchema: emptySchema(),
+  },
+  {
+    name: "get_honesty",
+    description: "Return the declared real and staged boundaries of the Starfarer game.",
+    inputSchema: emptySchema(),
+  },
+  {
+    name: "get_texture_credits",
+    description: "Return the texture manifest with attribution required by CC BY 4.0.",
+    inputSchema: emptySchema(),
+  },
 ];
 
 function buildManifest(): unknown {
   return {
     name: "launch-lab-3d",
     purpose:
-      "Live teaching artifact: pick a destination, thrust, propellant, and launch angle, then watch a rocket arc respond in a 3D scene driven by a real Rust physics kernel running as WebAssembly.",
+      "A browser space exploration game with a photo textured solar system, real satellites and debris, assisted Newtonian flight, and a Flight Director grounded in Santai Hub.",
     inventory: [
       {
         group: "app shell",
@@ -209,6 +233,57 @@ function buildVerifyKernel(): unknown {
   };
 }
 
+function buildSystemCatalog(): unknown {
+  return {
+    bodies: BODIES,
+    debrisFields: DEBRIS_FIELDS,
+    tleSources: TLE_SOURCES,
+    note: "Orbital elements are J2000 mean values for display, not ephemeris grade.",
+  };
+}
+
+function buildDirector(): unknown {
+  return {
+    meta: DIRECTOR_META,
+    mission: MISSION_CARD,
+    answerCount: BAKED_ANSWERS.length,
+    answers: BAKED_ANSWERS.map((a) => ({
+      id: a.id,
+      intent: a.intent,
+      question: a.question,
+      text: a.answers[0],
+    })),
+    note: "Answers are pre generated from Santai agent 366 and grounded in knowledge base 835. There is no runtime Santai token in the game.",
+  };
+}
+
+function buildHonesty(): unknown {
+  return {
+    real: [
+      "Rust WASM RK4 kernel",
+      "Earth mu 398600.4418 and radius 6371 km",
+      "real CelesTrak TLE sets",
+      "SGP4 satellite propagation",
+    ],
+    staged: [
+      "logarithmic distance compression",
+      "warp is time compression along a computed arc",
+      "point mass bodies",
+      "procedural debris clouds",
+      "pre generated Flight Director answers",
+    ],
+    notFor: ["mission planning"],
+  };
+}
+
+function buildTextureCredits(): unknown {
+  return {
+    manifest: TEXTURE_MANIFEST,
+    license: "CC BY 4.0",
+    attributionRequired: true,
+  };
+}
+
 function textResponse(payload: unknown): { content: Array<{ type: "text"; text: string }> } {
   return { content: [{ type: "text", text: JSON.stringify(payload, null, 2) }] };
 }
@@ -242,6 +317,18 @@ function handleToolCall(id: unknown, params: Record<string, unknown>): NextRespo
       break;
     case "verify_kernel":
       payload = buildVerifyKernel();
+      break;
+    case "get_system_catalog":
+      payload = buildSystemCatalog();
+      break;
+    case "get_director":
+      payload = buildDirector();
+      break;
+    case "get_honesty":
+      payload = buildHonesty();
+      break;
+    case "get_texture_credits":
+      payload = buildTextureCredits();
       break;
     default:
       return rpcError(id, -32602, `Unknown tool: ${name || "(missing name)"}`);

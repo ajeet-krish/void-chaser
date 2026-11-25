@@ -1,8 +1,8 @@
 "use client";
 import dynamic from "next/dynamic";
 
-const MissionApp = dynamic(() => import("../src/components/MissionApp"), { ssr: false });
+const StarfarerApp = dynamic(() => import("../src/components/StarfarerApp"), { ssr: false });
 
 export default function Page() {
-  return <MissionApp />;
+  return <StarfarerApp />;
 }

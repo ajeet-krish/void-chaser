@@ -197,3 +197,68 @@ export function makeGlowTexture(inner: string, mid: string, outer: string): THRE
 
   return textureFrom(ctx.canvas, null);
 }
+
+export interface TextureRecord {
+  texture: THREE.Texture;
+  loaded: boolean;
+}
+
+export class TextureManager {
+  private cache: Map<string, TextureRecord>;
+  private loader: THREE.TextureLoader;
+
+  constructor() {
+    this.cache = new Map<string, TextureRecord>();
+    this.loader = new THREE.TextureLoader();
+  }
+
+  get(key: string, fallback: () => THREE.Texture | null): THREE.Texture {
+    const cached = this.cache.get(key);
+    if (cached) {
+      return cached.texture;
+    }
+
+    const fallbackTexture = fallback() ?? new THREE.Texture();
+    const record: TextureRecord = { texture: fallbackTexture, loaded: false };
+    this.cache.set(key, record);
+
+    const extension = key === "saturn-ring" ? "png" : "jpg";
+    const url = "/textures/" + key + "." + extension;
+
+    try {
+      this.loader.load(
+        url,
+        (texture) => {
+          const entry = this.cache.get(key);
+          if (entry) {
+            entry.texture.colorSpace = THREE.SRGBColorSpace;
+            entry.texture.anisotropy = 4;
+            entry.texture.image = texture.image;
+            entry.texture.needsUpdate = true;
+            texture.dispose();
+            entry.loaded = true;
+          }
+        },
+        undefined,
+        () => {
+          // Missing file keeps the procedural fallback with no console noise.
+        },
+      );
+    } catch {
+      // A throwing loader must never break the scene.
+    }
+
+    return fallbackTexture;
+  }
+
+  clear(): void {
+    for (const record of this.cache.values()) {
+      record.texture.dispose();
+    }
+    this.cache.clear();
+  }
+}
+
+export function disposeTextureManagerCache(manager: TextureManager): void {
+  manager.clear();
+}
