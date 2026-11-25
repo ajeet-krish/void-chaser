@@ -1,14 +1,11 @@
 "use client";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { loadAssetUrl } from "../lib/asset-loader";
 
-const MODEL_URL = "/models/imperial-eagle.glb";
-
-useGLTF.preload(MODEL_URL);
-
-export default function Ship({ scale = 1 }: { scale?: number }) {
-  const { scene } = useGLTF(MODEL_URL);
+function ShipModel({ url, scale = 1 }: { url: string; scale?: number }) {
+  const { scene } = useGLTF(url);
   const ship = useMemo(() => {
     const cloned = scene.clone(true);
     cloned.traverse((child) => {
@@ -33,4 +30,18 @@ export default function Ship({ scale = 1 }: { scale?: number }) {
       <primitive object={ship} />
     </group>
   );
+}
+
+export default function Ship({ scale }: { scale?: number }) {
+  const [url, setUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    loadAssetUrl("ship-model", "model/gltf-binary")
+      .then(setUrl)
+      .catch(() => {});
+  }, []);
+
+  if (url === null) return null;
+
+  return <ShipModel url={url} scale={scale} />;
 }

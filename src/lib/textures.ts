@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { loadAssetUrl, assetMimeForTexture } from "./asset-loader";
 
 const OCEAN_TOP = "#0A1830";
 const OCEAN_BOTTOM = "#12365F";
@@ -222,31 +223,26 @@ export class TextureManager {
     const record: TextureRecord = { texture: fallbackTexture, loaded: false };
     this.cache.set(key, record);
 
-    const extension = key === "saturn-ring" ? "png" : "jpg";
-    const url = "/textures/" + key + "." + extension;
-
-    try {
-      this.loader.load(
-        url,
-        (texture) => {
-          const entry = this.cache.get(key);
-          if (entry) {
-            entry.texture.colorSpace = THREE.SRGBColorSpace;
-            entry.texture.anisotropy = 4;
-            entry.texture.image = texture.image;
-            entry.texture.needsUpdate = true;
-            texture.dispose();
-            entry.loaded = true;
-          }
-        },
-        undefined,
-        () => {
-          // Missing file keeps the procedural fallback with no console noise.
-        },
-      );
-    } catch {
-      // A throwing loader must never break the scene.
-    }
+    loadAssetUrl(key, assetMimeForTexture(key))
+      .then((assetUrl) => {
+        this.loader.load(
+          assetUrl,
+          (texture) => {
+            texture.colorSpace = THREE.SRGBColorSpace;
+            texture.anisotropy = 4;
+            const entry = this.cache.get(key);
+            if (entry) {
+              entry.texture.image = texture.image;
+              entry.texture.needsUpdate = true;
+              texture.dispose();
+              entry.loaded = true;
+            }
+          },
+          undefined,
+          () => { /* keep procedural fallback */ },
+        );
+      })
+      .catch(() => { /* keep procedural fallback */ });
 
     return fallbackTexture;
   }
