@@ -79,9 +79,11 @@ export default function StarfarerApp() {
           setThrottle(0);
           setAssist("none");
           break;
-        case "KeyR":
-          warpTo("mars");
+        case "KeyR": {
+          const target = gameStore.get().targetId;
+          warpTo(target ?? "mars");
           break;
+        }
         case "Escape":
           setThrottle(0);
           break;
@@ -90,9 +92,24 @@ export default function StarfarerApp() {
       }
     };
 
+    const handleKeyUp = (event: KeyboardEvent): void => {
+      switch (event.code) {
+        case "KeyW":
+        case "KeyS":
+        case "KeyA":
+        case "KeyD":
+          setThrottle(0);
+          break;
+        default:
+          break;
+      }
+    };
+
     window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keyup", handleKeyUp);
     };
   }, []);
 

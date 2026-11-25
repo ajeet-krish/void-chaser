@@ -119,7 +119,7 @@ export default function Planet({
         varying vec3 vNormal;
         varying vec3 vView;
         void main() {
-          float rim = pow(1.0 - max(dot(vNormal, vView), 0.0), 3.0);
+          float rim = pow(max(0.0, 0.7 - dot(vNormal, vView)), 3.0);
           gl_FragColor = vec4(uColor, rim * uIntensity);
         }
       `,

@@ -68,6 +68,7 @@ export default function SatelliteField({
   }, [records]);
 
   const meshRef = useRef<THREE.InstancedMesh>(null);
+  const markerRef = useRef<THREE.Mesh>(null);
   const accumulatorRef = useRef(0);
   const lastSelectedPosRef = useRef<THREE.Vector3>(zeroPosition.clone());
 
@@ -92,6 +93,7 @@ export default function SatelliteField({
         mesh.setMatrixAt(i, dummy.matrix);
         if (selectedId !== null && satRecords[i]?.id === selectedId) {
           lastSelectedPosRef.current.copy(scratch);
+          if (markerRef.current) markerRef.current.position.copy(scratch);
         }
       }
     }
@@ -126,7 +128,7 @@ export default function SatelliteField({
         <meshBasicMaterial color="#8be9fd" />
       </instancedMesh>
       {showMarker && (
-        <mesh position={lastSelectedPosRef.current}>
+        <mesh ref={markerRef}>
           <sphereGeometry args={[0.05, 16, 16]} />
           <meshBasicMaterial color="#ffb86c" />
         </mesh>

@@ -210,7 +210,10 @@ function assistAccel(
 }
 
 export function tickGame(dtS: number): void {
-  const dt = Number.isFinite(dtS) && dtS <= MAX_TICK_DT_S ? dtS : MAX_TICK_DT_S;
+  if (!Number.isFinite(dtS) || dtS <= 0 || dtS > MAX_TICK_DT_S) {
+    return;
+  }
+  const dt = dtS;
   const snapshot = gameStore.get();
   const { ship } = snapshot;
 
