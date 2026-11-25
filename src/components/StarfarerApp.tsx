@@ -9,6 +9,7 @@ import {
   warpTo,
   setAssist,
   loadDiscoveries,
+  logEvent,
 } from "../game/store";
 import FlightDirector from "./FlightDirector";
 
@@ -52,6 +53,7 @@ export default function StarfarerApp() {
   const snapshot = useGame();
   const [reticleLabel, setReticleLabel] = useState<string | null>(null);
   const [hintsOpen, setHintsOpen] = useState(true);
+  const [followShip, setFollowShip] = useState(false);
 
   useEffect(() => {
     loadDiscoveries();
@@ -69,15 +71,25 @@ export default function StarfarerApp() {
         case "KeyW":
           setThrottle(0.7);
           setAssist("prograde");
+          logEvent("scan", "Prograde burn", "Throttle 70 percent");
           break;
         case "KeyS":
           setThrottle(0.7);
           setAssist("retrograde");
+          logEvent("scan", "Retrograde burn", "Throttle 70 percent");
           break;
         case "KeyA":
         case "KeyD":
           setThrottle(0);
           setAssist("none");
+          break;
+        case "KeyF":
+          setFollowShip((v) => !v);
+          logEvent(
+            "scan",
+            followShip ? "Chase camera off" : "Chase camera on",
+            "Key F",
+          );
           break;
         case "KeyR": {
           const target = gameStore.get().targetId;
@@ -96,6 +108,9 @@ export default function StarfarerApp() {
       switch (event.code) {
         case "KeyW":
         case "KeyS":
+          setThrottle(0);
+          logEvent("scan", "Burn ended", "Coasting");
+          break;
         case "KeyA":
         case "KeyD":
           setThrottle(0);
@@ -111,7 +126,7 @@ export default function StarfarerApp() {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
     };
-  }, []);
+  }, [followShip]);
 
   const ship = snapshot.ship;
   const speedKms = Math.hypot(ship.velKms[0], ship.velKms[1], ship.velKms[2]);
@@ -143,6 +158,12 @@ export default function StarfarerApp() {
           <span className="sf-chip">
             <span className="sf-chip-label">WARP</span>
             <span className="sf-chip-value">{formatWarp(snapshot.warp)}</span>
+          </span>
+          <span className="sf-chip">
+            <span className="sf-chip-label">THRUST</span>
+            <span className="sf-chip-value">
+              {Math.round(snapshot.ship.throttle * 100)}%
+            </span>
           </span>
           <span className="sf-chip sf-chip-constant">
             <span className="sf-chip-value">PHYSICS RK4 WASM</span>
@@ -224,6 +245,16 @@ export default function StarfarerApp() {
                 COAST
               </button>
             </div>
+            <div className="sf-assist-row" role="group" aria-label="Camera">
+              <button
+                type="button"
+                className="sf-assist-btn"
+                aria-pressed={followShip}
+                onClick={(): void => setFollowShip((v) => !v)}
+              >
+                CHASE CAM
+              </button>
+            </div>
           </section>
 
           <details className="sf-credits">
@@ -248,6 +279,7 @@ export default function StarfarerApp() {
         <main className="sf-center">
           <div className="sf-viewport" aria-label="Solar system viewport">
             <SolarSystemCanvas
+              followShip={followShip}
               onSelectObject={(label: string | null): void =>
                 setReticleLabel(label)
               }
@@ -264,8 +296,8 @@ export default function StarfarerApp() {
               <div className="sf-hint">
                 <p className="sf-hint-text">
                   Drag to look around. W to burn prograde, S to retrograde, R to
-                  warp to Mars. Pick a destination on the left. Ask the Flight
-                  Director on the right.
+                  warp to Mars, F for chase camera. Pick a destination on the
+                  left. Ask the Flight Director on the right.
                 </p>
                 <button
                   type="button"

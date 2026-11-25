@@ -28,6 +28,7 @@ const MOON_N_RAD_S = 2.649e-6;
 const MOON_PHASE0 = 0.6;
 
 const FOCUS_OFFSET = new THREE.Vector3(18, 12, 24);
+const CHASE_OFFSET = new THREE.Vector3(2.5, 1.8, 4);
 const FOCUS_SNAP_DISTANCE = 0.4;
 const FOCUS_LERP_RATE = 3;
 
@@ -160,7 +161,7 @@ function Ship() {
   );
 }
 
-function CameraFocus() {
+function CameraFocus({ followShip }: { followShip?: boolean }) {
   const snapshot = useGame();
   const { camera, controls } = useThree();
   const lastTargetRef = useRef<string | null>(null);
@@ -169,6 +170,16 @@ function CameraFocus() {
   useFrame((_, delta) => {
     const orbit = controls as unknown as { target: THREE.Vector3 } | null;
     if (!orbit) return;
+
+    if (followShip) {
+      const [sx, sy, sz] = snapshot.ship.posKm;
+      physicsToScene3(sx, sy, sz, focusTarget);
+      focusCamera.copy(focusTarget).add(CHASE_OFFSET);
+      const blend = 1 - Math.exp(-Math.max(delta, 0) * FOCUS_LERP_RATE);
+      orbit.target.lerp(focusTarget, blend);
+      camera.position.lerp(focusCamera, blend);
+      return;
+    }
 
     const targetId = snapshot.targetId;
     if (targetId !== lastTargetRef.current) {
@@ -264,8 +275,10 @@ function SceneGraph({ onSelectObject }: { onSelectObject?: (label: string) => vo
 
 export default function SolarSystemCanvas({
   onSelectObject,
+  followShip,
 }: {
   onSelectObject?: (label: string) => void;
+  followShip?: boolean;
 }) {
   return (
     <Canvas
@@ -279,7 +292,7 @@ export default function SolarSystemCanvas({
       <Stars radius={400} depth={60} count={2500} factor={3} fade speed={0.2} />
       <Clock />
       <Ship />
-      <CameraFocus />
+      <CameraFocus followShip={followShip} />
       <SceneGraph onSelectObject={onSelectObject} />
       <OrbitControls
         makeDefault

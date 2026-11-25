@@ -3,9 +3,11 @@ import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { useEffect, useMemo, useState } from "react";
 import { loadAssetUrl } from "../lib/asset-loader";
+import { useGame } from "../game/store";
 
 function ShipModel({ url, scale = 1 }: { url: string; scale?: number }) {
   const { scene } = useGLTF(url);
+  const throttle = useGame().ship.throttle;
   const ship = useMemo(() => {
     const cloned = scene.clone(true);
     cloned.traverse((child) => {
@@ -28,6 +30,18 @@ function ShipModel({ url, scale = 1 }: { url: string; scale?: number }) {
   return (
     <group scale={scale} rotation={[0, -Math.PI / 2, 0]}>
       <primitive object={ship} />
+      {throttle > 0 && (
+        <mesh position={[0, 0, 0.95]} rotation={[Math.PI / 2, 0, 0]}>
+          <coneGeometry args={[0.16, 0.7 * throttle + 0.2, 16]} />
+          <meshBasicMaterial
+            color="#8be9fd"
+            transparent
+            opacity={0.8}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+          />
+        </mesh>
+      )}
     </group>
   );
 }
