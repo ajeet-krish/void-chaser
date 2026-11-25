@@ -113,7 +113,14 @@ export function useMission() {
     }, []);
 
     const setDest = useCallback((d: number) => {
-        setCfg((prev) => withValue(prev, 0, d));
+        const keyByDest: Record<number, string> = { 0: "orbit", 1: "moon", 2: "mars", 3: "deep" };
+        const key = keyByDest[d];
+        const preset = key ? PRESETS[key] : null;
+        if (preset) {
+            setCfg([preset[0], preset[1], preset[2], preset[3], preset[4]]);
+        } else {
+            setCfg((prev) => withValue(prev, 0, d));
+        }
         setStatus("Destination: " + (DEST_NAMES[d] || DEST_NAMES[0]));
     }, []);
 

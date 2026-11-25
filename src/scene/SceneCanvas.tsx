@@ -7,6 +7,7 @@ import OrbitRibbon from "./OrbitRibbon";
 import Rocket from "./Rocket";
 import Starfield from "./Starfield";
 import OrbitLines from "./OrbitLines";
+import CameraRig from "./CameraRig";
 import { playback } from "./playback";
 
 function Clock() {
@@ -16,7 +17,7 @@ function Clock() {
   return null;
 }
 
-export default function SceneCanvas({ playing }: { playing: boolean }) {
+export default function SceneCanvas({ playing, dest }: { playing: boolean; dest: number }) {
   return (
     <Canvas
       camera={{ position: [16, 10, 22], fov: 45, near: 0.1, far: 20000 }}
@@ -27,6 +28,7 @@ export default function SceneCanvas({ playing }: { playing: boolean }) {
       <ambientLight intensity={0.12} />
       <directionalLight position={[200, 80, 120]} intensity={2.2} />
       <Starfield />
+      <CameraRig dest={dest} />
       <Clock />
       <Earth playing={playing} />
       <Moon />

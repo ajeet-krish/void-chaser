@@ -47,7 +47,7 @@ export default function MissionApp() {
         />
         <div className="resize-handle" data-handle="left" role="separator" aria-orientation="vertical" aria-label="Resize mission rail" />
         <main id="center" className="center">
-          <div className="scene-wrap"><SceneCanvas playing={m.playing} /></div>
+          <div className="scene-wrap"><SceneCanvas playing={m.playing} dest={m.cfg[0]} /></div>
           <Telemetry alt={alt} speed={speed} fuel={fuel} />
           <Scrubber playing={m.playing} progress={m.progress} toggle={m.togglePlay} seek={m.seek} />
           <div className="status-line">

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
+import { Html } from "@react-three/drei";
 import * as THREE from "three";
 import { moonScenePosition } from "../lib/scale";
 import { makeMoonTexture } from "../lib/textures";
@@ -40,9 +41,10 @@ export default function Moon() {
   return (
     <group ref={group}>
       <mesh>
-        <sphereGeometry args={[1.737, 32, 24]} />
+        <sphereGeometry args={[2.6, 32, 24]} />
         <meshStandardMaterial map={texture || undefined} color={texture ? "#ffffff" : "#9aa3ad"} roughness={1} />
       </mesh>
+      <Html distanceFactor={120} style={{ fontSize: 11, color: "#bd93f9", whiteSpace: "nowrap" }}>MOON</Html>
     </group>
   );
 }
