@@ -1,10 +1,12 @@
 "use client";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { OrbitControls, Stars } from "@react-three/drei";
+import { OrbitControls } from "@react-three/drei";
 import Earth from "./Earth";
 import Moon from "./Moon";
 import OrbitRibbon from "./OrbitRibbon";
 import Rocket from "./Rocket";
+import Starfield from "./Starfield";
+import OrbitLines from "./OrbitLines";
 import { playback } from "./playback";
 
 function Clock() {
@@ -24,10 +26,11 @@ export default function SceneCanvas({ playing }: { playing: boolean }) {
       <color attach="background" args={["#0B1024"]} />
       <ambientLight intensity={0.12} />
       <directionalLight position={[200, 80, 120]} intensity={2.2} />
-      <Stars radius={2500} depth={200} count={3500} factor={6} saturation={0} fade speed={0.4} />
+      <Starfield />
       <Clock />
       <Earth playing={playing} />
       <Moon />
+      <OrbitLines />
       <OrbitRibbon />
       <Rocket />
       <OrbitControls
