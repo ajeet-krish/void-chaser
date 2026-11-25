@@ -1,0 +1,16 @@
+{
+  "earth": 1,
+  "earth-clouds": 2,
+  "earth-night": 1,
+  "earth-normal": 1,
+  "earth-specular": 1,
+  "jupiter": 1,
+  "mars": 2,
+  "mercury": 2,
+  "moon": 2,
+  "saturn": 1,
+  "saturn-ring": 1,
+  "ship-model": 2,
+  "sun": 2,
+  "venus": 2
+}

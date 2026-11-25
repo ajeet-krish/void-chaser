@@ -13,7 +13,7 @@ const nextConfig = {
           "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
           "style-src 'self' 'unsafe-inline'",
           "img-src 'self' data: blob: https:",
-          "connect-src 'self' https: wss:",
+          "connect-src 'self' https: wss: blob: data:",
           "worker-src 'self' blob:",
           "object-src 'none'"
         ].join('; ')
