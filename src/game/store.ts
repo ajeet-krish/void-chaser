@@ -8,8 +8,8 @@ const MU_EARTH = 398600.4418;
 
 const MAX_EVENT_COUNT = 200;
 const MAX_TICK_DT_S = 0.1;
-const THRUST_ACCEL_KMS2 = 0.02;
-const FUEL_RATE_KGS = 6;
+const THRUST_ACCEL_KMS2 = 0.8;
+const FUEL_RATE_KGS = 12;
 const DISCOVERIES_KEY = "starfarer:discoveries";
 const WARP_STANDOFF_KM = 2000;
 const DEFAULT_BODY_RADIUS_KM = 6371;
