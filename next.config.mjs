@@ -1,0 +1,24 @@
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  images: { unoptimized: true },
+  poweredByHeader: false,
+  allowedDevOrigins: ['*.artifacts.sant.ai', 'localhost'],
+  async headers() {
+    return [{
+      source: '/(.*)',
+      headers: [{
+        key: 'Content-Security-Policy',
+        value: [
+          "default-src 'self'",
+          "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+          "style-src 'self' 'unsafe-inline'",
+          "img-src 'self' data: blob: https:",
+          "connect-src 'self' https: wss:",
+          "worker-src 'self' blob:",
+          "object-src 'none'"
+        ].join('; ')
+      }]
+    }];
+  }
+};
+export default nextConfig;

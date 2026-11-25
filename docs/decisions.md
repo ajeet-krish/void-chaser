@@ -1,0 +1,47 @@
+# Decisions
+
+Last updated: 2026-11-25
+
+Append only. One entry per locked decision for Starfarer.
+
+## D-001, 2026-11-25: Full grand tour with assisted Newtonian flight and arcade warp
+
+Context: the goal is a solar system tour a visitor can fly in minutes.
+Decision: free flight across the solar system, assisted Newtonian rocket flight, arcade warp for interplanetary travel.
+Rationale: the kernel stays honest and tested, assist and warp make orbital flight playable.
+Trade-offs: warp distorts travel time and the assist hides raw orbital mechanics, both are labeled in get_honesty.
+
+## D-002, 2026-11-25: Replace the simulator UI entirely rather than add a mode
+
+Context: the repo shipped a simulator UI with dials, scrubber and verdict panel.
+Decision: the simulator UI is replaced wholesale, Starfarer is the app with no mode switch.
+Rationale: two parallel UIs double maintenance and confuse judges.
+Trade-offs: preset and verdict flows are retired, reuse happens at kernel, scale, MCP and texture layers.
+
+## D-003, 2026-11-25: Pre generated agent 366 answers with provenance and a live deep link
+
+Context: no SANTAI_API_TOKEN exists, live chat burns credits, and ask_agent is agent facing rather than a public web API.
+Decision: Santai content is pre generated answers from agent 366 grounded in base 835, baked into committed TypeScript, each with provenance and a deep link to https://hub.sant.ai/agents/366. No runtime agent calls.
+Rationale: zero runtime credits, offline safety, deterministic demo, live agent still reachable on demand.
+Trade-offs: content is static and refresh needs a rebuild, acceptable for a judged demo.
+
+## D-004, 2026-11-25: Solar System Scope textures bundled locally with automatic credits
+
+Context: Solar System Scope CC BY 4.0 covers every body, its host sends no CORS headers, and 8k textures are too heavy.
+Decision: the 2k set is downloaded into public/textures and driven by a manifest, credits are generated from the manifest.
+Rationale: no runtime CDN risk, deterministic payload, attribution enforced by construction.
+Trade-offs: the repo grows by about 6 MB, 8k is not shipped.
+
+## D-005, 2026-11-25: Pinned CelesTrak TLE snapshot by default
+
+Context: CelesTrak returns 403 on a second download per group inside a 2 hour window.
+Decision: the default catalog is a pinned TLE snapshot committed to public/data, with an optional cached proxy as a future refresh path.
+Rationale: the demo works offline and behind shared NAT.
+Trade-offs: catalog positions can lag wall clock, the snapshot epoch is declared in get_honesty.
+
+## D-006, 2026-11-25: Deploy the final build to Santai codebase 843
+
+Context: codebase 843 is the deployed Launch Lab 3D app target with an existing live URL.
+Decision: the final Starfarer build deploys to codebase 843, replacing the current build.
+Rationale: one live URL keeps the sharing story simple.
+Trade-offs: the old simulator demo is replaced at that URL and survives in version history.
