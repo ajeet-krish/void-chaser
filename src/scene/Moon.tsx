@@ -1,26 +1,47 @@
 "use client";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { moonScenePosition } from "../lib/scale";
 import { makeMoonTexture } from "../lib/textures";
 import { playback } from "./playback";
 
+const MOON_CDN = "https://threejs.org/examples/textures/planets/moon_1024.jpg";
+
 export default function Moon() {
   const group = useRef<THREE.Group>(null);
-  const texture = useMemo(() => makeMoonTexture(), []);
+  const procedural = useMemo(() => makeMoonTexture(), []);
+  const [texture, setTexture] = useState<THREE.Texture | null>(procedural);
   const tmp = useMemo(() => new THREE.Vector3(), []);
+
+  useEffect(() => {
+    let active = true;
+    new THREE.TextureLoader().load(
+      MOON_CDN,
+      (loaded) => {
+        if (!active) return;
+        loaded.colorSpace = THREE.SRGBColorSpace;
+        loaded.anisotropy = 8;
+        setTexture(loaded);
+      },
+      undefined,
+      () => { if (active) setTexture(procedural); }
+    );
+    return () => { active = false; };
+  }, [procedural]);
+
   useFrame(() => {
     if (!group.current) return;
     const t = playback.rows.length > 0 ? playback.sample().t : 0;
     moonScenePosition(t, tmp);
     group.current.position.copy(tmp);
   });
+
   return (
     <group ref={group}>
       <mesh>
         <sphereGeometry args={[1.737, 32, 24]} />
-        <meshStandardMaterial map={texture || undefined} color={texture ? "#ffffff" : "#9AA3AD"} roughness={1} />
+        <meshStandardMaterial map={texture || undefined} color={texture ? "#ffffff" : "#9aa3ad"} roughness={1} />
       </mesh>
     </group>
   );
