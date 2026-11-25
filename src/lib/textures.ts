@@ -232,11 +232,12 @@ export class TextureManager {
             texture.anisotropy = 4;
             const entry = this.cache.get(key);
             if (entry) {
+              entry.texture.dispose();
               entry.texture.image = texture.image;
               entry.texture.needsUpdate = true;
-              texture.dispose();
               entry.loaded = true;
             }
+            texture.dispose();
           },
           undefined,
           () => { /* keep procedural fallback */ },
