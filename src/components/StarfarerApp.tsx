@@ -53,6 +53,7 @@ export default function StarfarerApp() {
   const snapshot = useGame();
   const [reticleLabel, setReticleLabel] = useState<string | null>(null);
   const [hintsOpen, setHintsOpen] = useState(true);
+  const [freeCamera, setFreeCamera] = useState(false);
 
   useEffect(() => {
     loadDiscoveries();
@@ -87,6 +88,14 @@ export default function StarfarerApp() {
           warpTo(target ?? "mars");
           break;
         }
+        case "KeyC":
+          setFreeCamera((v) => !v);
+          logEvent(
+            "scan",
+            freeCamera ? "Ship camera" : "Free camera",
+            "Key C",
+          );
+          break;
         case "Escape":
           setThrottle(0);
           break;
@@ -117,7 +126,7 @@ export default function StarfarerApp() {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
     };
-  }, []);
+  }, [freeCamera]);
 
   const ship = snapshot.ship;
   const speedKms = Math.hypot(ship.velKms[0], ship.velKms[1], ship.velKms[2]);
@@ -149,6 +158,12 @@ export default function StarfarerApp() {
           <span className="sf-chip">
             <span className="sf-chip-label">WARP</span>
             <span className="sf-chip-value">{formatWarp(snapshot.warp)}</span>
+          </span>
+          <span className="sf-chip">
+            <span className="sf-chip-label">CAM</span>
+            <span className="sf-chip-value">
+              {freeCamera ? "FREE" : "SHIP"}
+            </span>
           </span>
           <span className="sf-chip">
             <span className="sf-chip-label">THRUST</span>
@@ -235,6 +250,14 @@ export default function StarfarerApp() {
               >
                 COAST
               </button>
+              <button
+                type="button"
+                className="sf-assist-btn"
+                aria-pressed={freeCamera}
+                onClick={(): void => setFreeCamera((v) => !v)}
+              >
+                {freeCamera ? "SHIP CAM" : "FREE CAM"}
+              </button>
             </div>
           </section>
 
@@ -260,6 +283,7 @@ export default function StarfarerApp() {
         <main className="sf-center">
           <div className="sf-viewport" aria-label="Solar system viewport">
             <SolarSystemCanvas
+              freeCamera={freeCamera}
               onSelectObject={(label: string | null): void =>
                 setReticleLabel(label)
               }
@@ -276,7 +300,8 @@ export default function StarfarerApp() {
               <div className="sf-hint">
                 <p className="sf-hint-text">
                   Fly with W and S. Turn with A and D. Space to climb, Shift to
-                  descend. Drag to look around. R warps to your target.
+                  descend. C toggles free camera to look around. R warps to your
+                  target.
                 </p>
                 <button
                   type="button"

@@ -31,7 +31,7 @@ function ShipModel({ url, scale = 1 }: { url: string; scale?: number }) {
     <group scale={scale} rotation={[0, Math.PI / 2, 0]}>
       <primitive object={ship} />
       {throttle > 0 && (
-        <mesh position={[0, 0, 1.1]} rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh position={[-1.1, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
           <coneGeometry args={[0.16, 0.7 * throttle + 0.2, 16]} />
           <meshBasicMaterial
             color="#8be9fd"

@@ -32,12 +32,17 @@ function isEditableTarget(target: EventTarget | null): boolean {
   );
 }
 
-export default function FlightRig() {
+export default function FlightRig({
+  freeCamera = false,
+}: {
+  freeCamera?: boolean;
+}) {
   const pos = useRef<THREE.Vector3>(new THREE.Vector3(0, 10, 0));
   const yaw = useRef<number>(0);
   const speed = useRef<number>(0);
   const keys = useRef<Record<string, boolean>>({});
   const groupRef = useRef<THREE.Group>(null);
+  const wasFreeRef = useRef<boolean>(false);
   const { camera, controls } = useThree();
 
   useEffect(() => {
@@ -64,7 +69,7 @@ export default function FlightRig() {
   useFrame((_, delta) => {
     const held = keys.current;
 
-    yaw.current += ((held.KeyA ? 1 : 0) - (held.KeyD ? 1 : 0)) * 1.6 * delta;
+    yaw.current += ((held.KeyD ? 1 : 0) - (held.KeyA ? 1 : 0)) * 1.6 * delta;
 
     const targetSpeed = (held.KeyW ? 22 : 0) - (held.KeyS ? 10 : 0);
     speed.current +=
@@ -93,6 +98,16 @@ export default function FlightRig() {
       group.position.copy(pos.current);
       group.quaternion.setFromUnitVectors(shipForward, forward);
     }
+
+    if (freeCamera) {
+      if (!wasFreeRef.current && controls) {
+        (controls as unknown as { target: THREE.Vector3 }).target.set(0, 0, 0);
+      }
+      wasFreeRef.current = true;
+      return;
+    }
+
+    wasFreeRef.current = false;
 
     camTarget.copy(pos.current).addScaledVector(forward, 6);
 

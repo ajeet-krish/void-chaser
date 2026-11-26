@@ -11,6 +11,7 @@ import Planet from "./Planet";
 import SatelliteField from "./SatelliteField";
 import DebrisField from "./DebrisField";
 import FlightRig from "./FlightRig";
+import SpaceObjects from "./SpaceObjects";
 import { TextureManager, makeGlowTexture } from "../lib/textures";
 import {
   heliocentricScenePosition,
@@ -151,8 +152,10 @@ function SceneGraph({ onSelectObject }: { onSelectObject?: (label: string) => vo
 
 export default function SolarSystemCanvas({
   onSelectObject,
+  freeCamera,
 }: {
   onSelectObject?: (label: string) => void;
+  freeCamera?: boolean;
 }) {
   return (
     <Canvas
@@ -165,8 +168,9 @@ export default function SolarSystemCanvas({
       <directionalLight position={[200, 120, 160]} intensity={2} />
       <Stars radius={400} depth={60} count={2500} factor={3} fade speed={0.2} />
       <Clock />
-      <FlightRig />
+      <FlightRig freeCamera={freeCamera} />
       <SceneGraph onSelectObject={onSelectObject} />
+      <SpaceObjects onSelectObject={onSelectObject} />
       <OrbitControls
         makeDefault
         enableDamping
