@@ -156,13 +156,6 @@ export default function Planet({
   }, [radius]);
 
   useFrame((state, delta) => {
-    const mesh = spinRef.current;
-    if (mesh && !reducedMotion) {
-      const period = Math.abs(body.rotationPeriodS);
-      if (period > 0 && Number.isFinite(period)) {
-        mesh.rotation.y += ((delta * 20000) / period) * Math.sign(body.rotationPeriodS);
-      }
-    }
     if (selected && !reducedMotion && scanRef.current) {
       const c = radius * 1.25;
       const phase = (state.clock.elapsedTime * 0.5) % 1;
