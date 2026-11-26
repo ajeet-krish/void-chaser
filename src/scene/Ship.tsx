@@ -28,10 +28,10 @@ function ShipModel({ url, scale = 1 }: { url: string; scale?: number }) {
   }, [scene]);
 
   return (
-    <group scale={scale} rotation={[0, -Math.PI / 2, 0]}>
+    <group scale={scale} rotation={[0, Math.PI / 2, 0]}>
       <primitive object={ship} />
       {throttle > 0 && (
-        <mesh position={[0, 0, 0.95]} rotation={[Math.PI / 2, 0, 0]}>
+        <mesh position={[0, 0, 1.1]} rotation={[-Math.PI / 2, 0, 0]}>
           <coneGeometry args={[0.16, 0.7 * throttle + 0.2, 16]} />
           <meshBasicMaterial
             color="#8be9fd"
