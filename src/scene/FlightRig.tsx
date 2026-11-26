@@ -43,7 +43,9 @@ export default function FlightRig({
   const keys = useRef<Record<string, boolean>>({});
   const groupRef = useRef<THREE.Group>(null);
   const wasFreeRef = useRef<boolean>(false);
+  const lastTargetRef = useRef<string | null>(null);
   const { camera, controls } = useThree();
+  const snapshot = useGame();
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -67,6 +69,13 @@ export default function FlightRig({
   }, []);
 
   useFrame((_, delta) => {
+    if (snapshot.targetId !== lastTargetRef.current) {
+      lastTargetRef.current = snapshot.targetId;
+      pos.current.set(0, 6, 14);
+      speed.current = 0;
+      yaw.current = 0;
+    }
+
     const held = keys.current;
 
     yaw.current += ((held.KeyD ? 1 : 0) - (held.KeyA ? 1 : 0)) * 1.6 * delta;
@@ -124,9 +133,17 @@ export default function FlightRig({
     camera.lookAt(camTarget);
   });
 
+  const held = keys.current;
+  const moving =
+    Math.abs(speed.current) > 0.2 ||
+    held.KeyA ||
+    held.KeyD ||
+    held.Space ||
+    held.ShiftLeft;
+
   return (
     <group ref={groupRef} scale={0.45}>
-      <ShipModel />
+      <ShipModel active={moving || snapshot.ship.throttle > 0} />
     </group>
   );
 }

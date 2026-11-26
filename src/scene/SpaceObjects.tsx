@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { heliocentricScenePosition } from "../lib/scale";
 import { SPACE_OBJECTS, type SpaceObjectDef } from "../game/obstacles";
 
 const dummy = new THREE.Object3D();
@@ -37,7 +36,9 @@ export default function SpaceObjects({
     for (const [kind, list] of byKind) {
       const built: THREE.Matrix4[] = [];
       for (const object of list) {
-        heliocentricScenePosition(object.aKm, 0, (object.phaseDeg * Math.PI) / 180, scratch);
+        const radiusUnits = 7 + Math.log10(1 + object.aKm / 1000) * 4;
+        const angle = (object.phaseDeg * Math.PI) / 180;
+        scratch.set(Math.cos(angle) * radiusUnits, Math.sin(angle * 0.5) * 3, Math.sin(angle) * radiusUnits);
         dummy.position.copy(scratch);
         dummy.scale.setScalar(object.sizeUnits);
         dummy.updateMatrix();

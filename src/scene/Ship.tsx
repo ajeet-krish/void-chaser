@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { loadAssetUrl } from "../lib/asset-loader";
 import { useGame } from "../game/store";
 
-function ShipModel({ url, scale = 1 }: { url: string; scale?: number }) {
+export function ShipModel({ url, scale = 1, active = false }: { url: string; scale?: number; active?: boolean }) {
   const { scene } = useGLTF(url);
   const throttle = useGame().ship.throttle;
   const ship = useMemo(() => {
@@ -30,9 +30,9 @@ function ShipModel({ url, scale = 1 }: { url: string; scale?: number }) {
   return (
     <group scale={scale} rotation={[0, Math.PI / 2, 0]}>
       <primitive object={ship} />
-      {throttle > 0 && (
+      {(active || throttle > 0) && (
         <mesh position={[-1.1, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <coneGeometry args={[0.16, 0.7 * throttle + 0.2, 16]} />
+          <coneGeometry args={[0.16, 0.7 * Math.max(0.35, throttle) + 0.2, 16]} />
           <meshBasicMaterial
             color="#8be9fd"
             transparent
@@ -46,7 +46,7 @@ function ShipModel({ url, scale = 1 }: { url: string; scale?: number }) {
   );
 }
 
-export default function Ship({ scale }: { scale?: number }) {
+export default function Ship({ scale, active }: { scale?: number; active?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -57,5 +57,5 @@ export default function Ship({ scale }: { scale?: number }) {
 
   if (url === null) return null;
 
-  return <ShipModel url={url} scale={scale} />;
+  return <ShipModel url={url} scale={scale} active={active} />;
 }
