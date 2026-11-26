@@ -53,7 +53,6 @@ export default function StarfarerApp() {
   const snapshot = useGame();
   const [reticleLabel, setReticleLabel] = useState<string | null>(null);
   const [hintsOpen, setHintsOpen] = useState(true);
-  const [followShip, setFollowShip] = useState(false);
 
   useEffect(() => {
     loadDiscoveries();
@@ -82,14 +81,6 @@ export default function StarfarerApp() {
         case "KeyD":
           setThrottle(0);
           setAssist("none");
-          break;
-        case "KeyF":
-          setFollowShip((v) => !v);
-          logEvent(
-            "scan",
-            followShip ? "Chase camera off" : "Chase camera on",
-            "Key F",
-          );
           break;
         case "KeyR": {
           const target = gameStore.get().targetId;
@@ -126,7 +117,7 @@ export default function StarfarerApp() {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
     };
-  }, [followShip]);
+  }, []);
 
   const ship = snapshot.ship;
   const speedKms = Math.hypot(ship.velKms[0], ship.velKms[1], ship.velKms[2]);
@@ -245,16 +236,6 @@ export default function StarfarerApp() {
                 COAST
               </button>
             </div>
-            <div className="sf-assist-row" role="group" aria-label="Camera">
-              <button
-                type="button"
-                className="sf-assist-btn"
-                aria-pressed={followShip}
-                onClick={(): void => setFollowShip((v) => !v)}
-              >
-                CHASE CAM
-              </button>
-            </div>
           </section>
 
           <details className="sf-credits">
@@ -279,7 +260,6 @@ export default function StarfarerApp() {
         <main className="sf-center">
           <div className="sf-viewport" aria-label="Solar system viewport">
             <SolarSystemCanvas
-              followShip={followShip}
               onSelectObject={(label: string | null): void =>
                 setReticleLabel(label)
               }
@@ -295,9 +275,8 @@ export default function StarfarerApp() {
             {hintsOpen ? (
               <div className="sf-hint">
                 <p className="sf-hint-text">
-                  Drag to look around. W to burn prograde, S to retrograde, R to
-                  warp to Mars, F for chase camera. Pick a destination on the
-                  left. Ask the Flight Director on the right.
+                  Fly with W and S. Turn with A and D. Space to climb, Shift to
+                  descend. Drag to look around. R warps to your target.
                 </p>
                 <button
                   type="button"
