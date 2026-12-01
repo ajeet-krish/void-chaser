@@ -138,3 +138,54 @@ export interface GameStore {
   set(patch: Partial<GameSnapshot>): void;
   subscribe(listener: () => void): () => void;
 }
+
+// Endless runner contract (Phase 5.1)
+// Corridor coordinates are scene units, not physical kilometers. The display
+// conversion is declared in src/game/runner.ts and stated in the honesty panel.
+
+export type RunState = "ready" | "flying" | "crashed";
+
+/** Discrete steering command from keyboard input, one axis each. */
+export type SteerIntent = { dx: -1 | 0 | 1; dy: -1 | 0 | 1 };
+
+export interface RunnerSnapshot {
+  state: RunState;
+  /** Corridor units travelled since run start. */
+  distance: number;
+  /** Current forward speed in corridor units per second. */
+  speed: number;
+  /** Lateral position inside the corridor cross-section. */
+  lateralX: number;
+  lateralY: number;
+  coins: number;
+  score: number;
+  bestScore: number;
+  boostRemainingS: number;
+  /** Visual bank angle in radians, roll derived from lateral velocity. */
+  bank: number;
+}
+
+export interface RunnerStore {
+  get(): RunnerSnapshot;
+  subscribe(listener: () => void): () => void;
+}
+
+/** Mutable simulation state owned by src/game/runner.ts and read per frame by
+ *  the scene rig. Never stored in React state. */
+export interface Runner {
+  state: RunState;
+  /** Seconds elapsed in the current run, drives the speed ramp. */
+  runT: number;
+  distance: number;
+  speed: number;
+  lateralX: number;
+  lateralY: number;
+  /** Lateral velocities used for steering damping and bank derivation. */
+  latVelX: number;
+  latVelY: number;
+  coins: number;
+  score: number;
+  bestScore: number;
+  boostRemainingS: number;
+  bank: number;
+}

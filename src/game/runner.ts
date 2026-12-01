@@ -1,0 +1,184 @@
+// Endless runner simulation for the corridor mode (Subway Surfers in space).
+// This module is pure simulation: no React, no three.js, no DOM, and zero
+// per-frame allocation. stepRunner mutates a single Runner in place.
+//
+// Two honest facts are declared on purpose. Corridor units are arcade:
+// UNITS_PER_KM is the declared display conversion for distance, and the
+// corridor bounds are gameplay space rather than physical kilometers. The
+// forward speed ramp is intentionally saturating: speed eases toward
+// SPEED_MAX with a fixed time constant, so the reaction window stays fair
+// for the whole run instead of difficulty growing without bound.
+
+import type { Runner, RunState, SteerIntent, RunnerSnapshot } from "./types";
+
+/** Single source of runner tuning. The honesty panel cites UNITS_PER_KM by
+ *  name, so these field names are part of the public contract. */
+export const RUNNER_TUNING = {
+  /** Corridor units per second when a run starts. */
+  SPEED_START: 25,
+  /** Corridor units per second the forward ramp saturates at. */
+  SPEED_MAX: 62,
+  /** Time constant in seconds of the saturating forward speed ramp. */
+  SPEED_TAU_S: 40,
+  /** Corridor half width in corridor units, hard clamped. */
+  CORRIDOR_HALF_W: 6,
+  /** Corridor half height in corridor units, hard clamped. */
+  CORRIDOR_HALF_H: 4,
+  /** Maximum lateral speed in corridor units per second. */
+  LAT_SPEED: 20,
+  /** Time constant in seconds for lateral velocity approaching target. */
+  LAT_DAMP_S: 0.15,
+  /** Peak bank angle in radians reached at full lateral velocity. */
+  BANK_MAX_RAD: 0.7,
+  /** Time constant in seconds for bank smoothing. */
+  BANK_TAU_S: 0.3,
+  /** Forward speed multiplier while boost is active. */
+  BOOST_FACTOR: 1.6,
+  /** Boost duration in seconds granted by applyBoost. */
+  BOOST_DURATION_S: 4,
+  /** Largest accepted step in seconds; larger values are clamped. */
+  MAX_TICK_DT_S: 0.1,
+  /** Arcade conversion: one corridor unit displayed as one kilometer. */
+  UNITS_PER_KM: 1,
+} as const;
+
+const STATE_READY: RunState = "ready";
+const STATE_FLYING: RunState = "flying";
+const STATE_CRASHED: RunState = "crashed";
+
+/** Fresh runner in the ready state with every run value zeroed, including
+ *  bestScore. A later phase loads the stored record after creation. */
+export function createRunner(): Runner {
+  return {
+    state: STATE_READY,
+    runT: 0,
+    distance: 0,
+    speed: 0,
+    lateralX: 0,
+    lateralY: 0,
+    latVelX: 0,
+    latVelY: 0,
+    coins: 0,
+    score: 0,
+    bestScore: 0,
+    boostRemainingS: 0,
+    bank: 0,
+  };
+}
+
+/** Advances the run by dtS seconds under the discrete steer intent. Invalid
+ *  dt and crashed runs return without any state change. The first valid step
+ *  starts the run automatically. Mutates r in place and allocates nothing. */
+export function stepRunner(r: Runner, dtS: number, intent: SteerIntent): void {
+  if (r.state === STATE_CRASHED) {
+    return;
+  }
+  if (!Number.isFinite(dtS) || dtS <= 0) {
+    return;
+  }
+
+  const tuning = RUNNER_TUNING;
+  const dt = Math.min(dtS, tuning.MAX_TICK_DT_S);
+
+  if (r.state === STATE_READY) {
+    r.state = STATE_FLYING;
+  }
+
+  r.runT += dt;
+  r.speed = tuning.SPEED_MAX
+    - (tuning.SPEED_MAX - tuning.SPEED_START) * Math.exp(-r.runT / tuning.SPEED_TAU_S);
+
+  const latDamp = 1 - Math.exp(-dt / tuning.LAT_DAMP_S);
+  r.latVelX += (intent.dx * tuning.LAT_SPEED - r.latVelX) * latDamp;
+  r.latVelY += (intent.dy * tuning.LAT_SPEED - r.latVelY) * latDamp;
+
+  const nextX = r.lateralX + r.latVelX * dt;
+  r.lateralX = Math.max(
+    -tuning.CORRIDOR_HALF_W,
+    Math.min(tuning.CORRIDOR_HALF_W, nextX),
+  );
+  const nextY = r.lateralY + r.latVelY * dt;
+  r.lateralY = Math.max(
+    -tuning.CORRIDOR_HALF_H,
+    Math.min(tuning.CORRIDOR_HALF_H, nextY),
+  );
+
+  r.boostRemainingS = Math.max(0, r.boostRemainingS - dt);
+  const forwardFactor = r.boostRemainingS > 0 ? tuning.BOOST_FACTOR : 1;
+  r.distance += r.speed * forwardFactor * dt;
+
+  // Positive latVelX moves right, so positive bank rolls right about the
+  // forward -Z axis; the scene rig applies it as euler z = -bank.
+  const bankTarget = (r.latVelX / tuning.LAT_SPEED) * tuning.BANK_MAX_RAD;
+  const bankDamp = 1 - Math.exp(-dt / tuning.BANK_TAU_S);
+  r.bank += (bankTarget - r.bank) * bankDamp;
+
+  r.score = Math.floor(r.distance) + r.coins * 10;
+
+  if (!runIsFinite(r)) {
+    restart(r);
+  }
+}
+
+/** Marks the run crashed. Already crashed runs stay crashed. */
+export function crash(r: Runner): void {
+  r.state = STATE_CRASHED;
+}
+
+/** Resets the current run to the ready state with zeroed run values and
+ *  preserves bestScore. */
+export function restart(r: Runner): void {
+  r.state = STATE_READY;
+  r.runT = 0;
+  r.distance = 0;
+  r.speed = 0;
+  r.lateralX = 0;
+  r.lateralY = 0;
+  r.latVelX = 0;
+  r.latVelY = 0;
+  r.coins = 0;
+  r.score = 0;
+  r.boostRemainingS = 0;
+  r.bank = 0;
+}
+
+/** Refills boost to one full duration. Repeated calls do not stack beyond
+ *  a single duration. */
+export function applyBoost(r: Runner): void {
+  r.boostRemainingS = RUNNER_TUNING.BOOST_DURATION_S;
+}
+
+/** Plain object copy for the React store. Allocation happens here only, and
+ *  callers invoke it at throttled intervals. */
+export function snapshotOf(r: Runner): RunnerSnapshot {
+  return {
+    state: r.state,
+    distance: r.distance,
+    speed: r.speed,
+    lateralX: r.lateralX,
+    lateralY: r.lateralY,
+    coins: r.coins,
+    score: r.score,
+    bestScore: r.bestScore,
+    boostRemainingS: r.boostRemainingS,
+    bank: r.bank,
+  };
+}
+
+/** True when every simulated number is finite, so a corrupt value is reset
+ *  instead of reaching the store or the scene. */
+function runIsFinite(r: Runner): boolean {
+  return (
+    Number.isFinite(r.runT)
+    && Number.isFinite(r.distance)
+    && Number.isFinite(r.speed)
+    && Number.isFinite(r.lateralX)
+    && Number.isFinite(r.lateralY)
+    && Number.isFinite(r.latVelX)
+    && Number.isFinite(r.latVelY)
+    && Number.isFinite(r.coins)
+    && Number.isFinite(r.score)
+    && Number.isFinite(r.boostRemainingS)
+    && Number.isFinite(r.bank)
+  );
+}

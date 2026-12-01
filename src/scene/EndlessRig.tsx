@@ -1,0 +1,176 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import * as THREE from "three";
+import ShipModel from "./Ship";
+import { createRunner, stepRunner, restart, RUNNER_TUNING } from "../game/runner";
+import type { Runner, RunState, SteerIntent } from "../game/types";
+
+const FOV_BASE = 64;
+const FOV_SPREAD = 16;
+const FOV_BOOST_KICK = 6;
+const FOV_CAP = 86;
+const FOV_FLOOR = 60;
+const CAM_DAMP = 5;
+const LOOK_AHEAD = 6;
+const CAM_HEIGHT = 2.6;
+const CAM_BEHIND = 8;
+const PITCH_COEFF = 0.015;
+const PITCH_MAX = 0.25;
+
+const camTarget = new THREE.Vector3();
+const camPosTarget = new THREE.Vector3();
+const camPos = new THREE.Vector3(0, CAM_HEIGHT, CAM_BEHIND);
+const shipEuler = new THREE.Euler();
+const shipQuat = new THREE.Quaternion();
+const steerScratch: SteerIntent = { dx: 0, dy: 0 };
+
+const TRACKED_KEYS = new Set([
+  "KeyW",
+  "KeyS",
+  "KeyA",
+  "KeyD",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "KeyR",
+]);
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.tagName === "INPUT" ||
+    target.tagName === "TEXTAREA" ||
+    target.tagName === "SELECT" ||
+    target.isContentEditable
+  );
+}
+
+function axis(neg: boolean, pos: boolean): -1 | 0 | 1 {
+  if (pos && !neg) return 1;
+  if (neg && !pos) return -1;
+  return 0;
+}
+
+function clamp01(value: number): number {
+  if (value < 0) return 0;
+  if (value > 1) return 1;
+  return value;
+}
+
+export default function EndlessRig() {
+  const runnerRef = useRef<Runner | null>(null);
+  const lastFovRef = useRef<number | null>(null);
+  const keys = useRef<Record<string, boolean>>({});
+  const lastStateRef = useRef<RunState | null>(null);
+  const [engineOn, setEngineOn] = useState(false);
+  const groupRef = useRef<THREE.Group>(null);
+  const { camera, controls } = useThree();
+
+  const getRunner = (): Runner => {
+    if (!runnerRef.current) runnerRef.current = createRunner();
+    return runnerRef.current;
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isEditableTarget(event.target)) return;
+      if (event.code === "ArrowUp" || event.code === "ArrowDown" || event.code === "Space") {
+        event.preventDefault();
+      }
+      if (!TRACKED_KEYS.has(event.code)) return;
+      if (event.code === "KeyR" && !event.repeat) restart(getRunner());
+      keys.current[event.code] = true;
+    };
+
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (!TRACKED_KEYS.has(event.code)) return;
+      keys.current[event.code] = false;
+    };
+
+    const clearKeys = () => {
+      const held = keys.current;
+      for (const code of Object.keys(held)) held[code] = false;
+    };
+
+    const onBlur = () => {
+      clearKeys();
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "hidden") return;
+      clearKeys();
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
+
+  useFrame((_, delta) => {
+    const runner = getRunner();
+    const held = keys.current;
+
+    steerScratch.dx = axis(held.KeyA || held.ArrowLeft, held.KeyD || held.ArrowRight);
+    steerScratch.dy = axis(held.KeyS || held.ArrowDown, held.KeyW || held.ArrowUp);
+    stepRunner(runner, delta, steerScratch);
+
+    if (runner.state !== lastStateRef.current) {
+      lastStateRef.current = runner.state;
+      setEngineOn(runner.state === "flying" || runner.state === "crashed");
+    }
+
+    const group = groupRef.current;
+    if (group) {
+      group.position.set(runner.lateralX, runner.lateralY, 0);
+      const pitch = Math.max(
+        -PITCH_MAX,
+        Math.min(PITCH_MAX, runner.latVelY * PITCH_COEFF)
+      );
+      shipEuler.set(pitch, 0, -runner.bank);
+      shipQuat.setFromEuler(shipEuler);
+      group.quaternion.copy(shipQuat);
+    }
+
+    camTarget.set(runner.lateralX, runner.lateralY, -LOOK_AHEAD);
+    camPosTarget.set(runner.lateralX, runner.lateralY + CAM_HEIGHT, CAM_BEHIND);
+    camPos.lerp(camPosTarget, 1 - Math.exp(-CAM_DAMP * delta));
+    camera.position.copy(camPos);
+    camera.lookAt(camTarget);
+    if (controls) {
+      (controls as unknown as { target: THREE.Vector3 }).target.copy(camTarget);
+    }
+
+    const speed01 = clamp01(runner.speed / RUNNER_TUNING.SPEED_MAX);
+    let fov =
+      FOV_BASE +
+      FOV_SPREAD * speed01 +
+      (runner.boostRemainingS > 0 ? FOV_BOOST_KICK : 0);
+    fov = Math.max(FOV_FLOOR, Math.min(FOV_CAP, fov));
+
+    const lastFov = lastFovRef.current;
+    if (lastFov === null || Math.abs(fov - lastFov) > 0.01) {
+      const perspective = camera as THREE.PerspectiveCamera;
+      perspective.fov = fov;
+      perspective.updateProjectionMatrix();
+      lastFovRef.current = fov;
+    }
+  });
+
+  if (!runnerRef.current) runnerRef.current = createRunner();
+
+  return (
+    <group ref={groupRef} scale={0.45}>
+      <ShipModel active={engineOn} />
+    </group>
+  );
+}

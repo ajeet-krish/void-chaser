@@ -25,3 +25,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | 2 | Assisted free flight and warp transit | Complete |
 | 3 | Sant.ai Flight Director layer and MCP bridge | Complete |
 | 4 | Visual upgrades, review fixes and deploy to codebase 843 | Complete |
+| 5.1 | Runner core and corridor spike (types, runner.ts, EndlessRig, canvas swap) | Complete |
+| 5.2 | Stream, pooling and swept collision with vitest | In Progress |
+| 5.3 | Pickups, boost, crash loop, score and persistence | Pending |
+| 5.4 | Speed feel: dust streaks, FOV ramp, shake, banking | Pending |
+| 5.5 | Planet parade, HUD, title and game over | Pending |
+| 5.6 | Honesty, MCP smoke test, perf, docs and deploy readiness | Pending |

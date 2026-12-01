@@ -10,7 +10,7 @@ import { gameStore, tickGame, useGame } from "../game/store";
 import Planet from "./Planet";
 import SatelliteField from "./SatelliteField";
 import DebrisField from "./DebrisField";
-import FlightRig from "./FlightRig";
+import EndlessRig from "./EndlessRig";
 import SpaceObjects from "./SpaceObjects";
 import { TextureManager, makeGlowTexture } from "../lib/textures";
 import {
@@ -152,6 +152,7 @@ function SceneGraph({ onSelectObject }: { onSelectObject?: (label: string) => vo
 
 export default function SolarSystemCanvas({
   onSelectObject,
+  // The free camera toggle is accepted for API compatibility and ignored by the endless rig.
   freeCamera,
 }: {
   onSelectObject?: (label: string) => void;
@@ -168,7 +169,7 @@ export default function SolarSystemCanvas({
       <directionalLight position={[200, 120, 160]} intensity={2} />
       <Stars radius={400} depth={60} count={2500} factor={3} fade speed={0.2} />
       <Clock />
-      <FlightRig freeCamera={freeCamera} />
+      <EndlessRig />
       <SceneGraph onSelectObject={onSelectObject} />
       <SpaceObjects onSelectObject={onSelectObject} />
       <OrbitControls
