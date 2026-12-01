@@ -51,6 +51,12 @@ const TWO_BLOCK_P_BASE = 0.35;
 const TWO_BLOCK_P_SPAN = 0.4;
 const SPEED_FLOOR = 1;
 const NEWTON_ITERATIONS = 4;
+const PICKUP_RADIUS = 1.4;
+const COIN_LEAD_FIRST = 12;
+const COIN_LEAD_STEP = 4;
+const COIN_COUNT = 3;
+const BOOST_COOLDOWN_ROWS = 8;
+const BOOST_PLACEMENT_CHANCE = 0.35;
 
 let streamSingleton: StreamState | null = null;
 
@@ -131,6 +137,34 @@ function spawnFromFreeList(
   s.activeCount++;
 }
 
+/** Fill one pickup record from the free list head: fixed radius, zero spin,
+ *  yaw from the stream rng. Returns false when the pool is dry. */
+function spawnPickupFromFreeList(
+  s: StreamState,
+  r: Runner,
+  pathDistance: number,
+  kind: ObstacleKind,
+  x: number,
+  y: number
+): boolean {
+  const rec = s.free.pop();
+  if (rec === undefined) {
+    return false;
+  }
+  rec.id = s.idCounter++;
+  rec.kind = kind;
+  rec.x = x;
+  rec.y = y;
+  rec.radius = PICKUP_RADIUS;
+  rec.yaw = nextRandom(s) * TWO_PI;
+  rec.spin = 0;
+  rec.spawnDistance = pathDistance;
+  rec.z = r.distance - pathDistance;
+  s.active[s.activeCount] = rec;
+  s.activeCount++;
+  return true;
+}
+
 /** Generate every row whose path distance falls inside the horizon. Rows
  *  are spaced by arrival-speed prediction so the reaction window stays near
  *  ROW_INTERVAL_S even as the ship speeds up. */
@@ -138,6 +172,7 @@ function generateRows(s: StreamState, r: Runner): void {
   const horizonEnd = r.distance + STREAM_TUNING.HORIZON;
   while (s.nextRowDistance < horizonEnd) {
     const rowDistance = s.nextRowDistance;
+    s.rowsSinceBoost += 1;
     const gap = rowGapAt(r, rowDistance);
     const isFirstHazardRow = rowDistance <= STREAM_TUNING.FIRST_HAZARD_DISTANCE;
     const breathRoll = nextRandom(s);
@@ -146,6 +181,15 @@ function generateRows(s: StreamState, r: Runner): void {
     s.nextRowDistance = rowDistance + gap;
     if (isBreather) {
       s.previousRowBlockedTwo = false;
+      if (
+        s.rowsSinceBoost >= BOOST_COOLDOWN_ROWS &&
+        nextRandom(s) < BOOST_PLACEMENT_CHANCE
+      ) {
+        const placed = spawnPickupFromFreeList(s, r, rowDistance, "boost", 0, 0);
+        if (placed) {
+          s.rowsSinceBoost = 0;
+        }
+      }
       continue;
     }
     const difficulty = Math.min(
@@ -172,6 +216,17 @@ function generateRows(s: StreamState, r: Runner): void {
     } else {
       spawnFromFreeList(s, r, rowDistance, (freeColumn + 1) % columnCount);
       spawnFromFreeList(s, r, rowDistance, (freeColumn + 2) % columnCount);
+    }
+    if (rowDistance >= STREAM_TUNING.FIRST_HAZARD_DISTANCE + COIN_LEAD_FIRST) {
+      // Coins mark the validated free column so the safe route is signposted.
+      const coinX = STREAM_TUNING.COL_X[freeColumn];
+      for (let i = 0; i < COIN_COUNT; i++) {
+        const pathDistance = rowDistance - COIN_LEAD_FIRST + i * COIN_LEAD_STEP;
+        const placed = spawnPickupFromFreeList(s, r, pathDistance, "coin", coinX, 0);
+        if (!placed) {
+          break;
+        }
+      }
     }
   }
 }
@@ -211,6 +266,7 @@ export function getStream(): StreamState {
       active: new Array<ObstacleRecord>(STREAM_TUNING.POOL_CAPACITY),
       free: pool.slice(),
       previousRowBlockedTwo: false,
+      rowsSinceBoost: 0,
     };
   }
   return streamSingleton;
@@ -218,8 +274,8 @@ export function getStream(): StreamState {
 
 /** Reseed and clear the stream: rngState becomes seed >>> 0 (default
  *  SHIP_SEED_DEFAULT), the horizon restarts at FIRST_HAZARD_DISTANCE, ids
- *  restart at 1, every pool record returns to the free list, and the
- *  previous-row two-block flag clears. */
+ *  restart at 1, every pool record returns to the free list, the
+ *  previous-row two-block flag clears, and rowsSinceBoost restarts at 0. */
 export function resetStream(seed?: number): void {
   const s = getStream();
   const useSeed = seed === undefined ? STREAM_TUNING.SHIP_SEED_DEFAULT : seed;
@@ -234,6 +290,7 @@ export function resetStream(seed?: number): void {
     s.free.push(s.pool[i]);
   }
   s.previousRowBlockedTwo = false;
+  s.rowsSinceBoost = 0;
 }
 
 /** Advance the stream one frame. Order matters: obstacles move and despawn
@@ -274,4 +331,35 @@ export function advanceStream(s: StreamState, r: Runner): void {
  *  owns every record. */
 export function activeObstacles(s: StreamState): readonly ObstacleRecord[] {
   return s.active;
+}
+
+/** True for kinds that end the run on contact. */
+export function isHostile(kind: ObstacleKind): boolean {
+  return kind === "asteroid" || kind === "satellite" || kind === "debris";
+}
+
+/** Live record by id, or null. Scans only the [0, activeCount) prefix. */
+export function findById(s: StreamState, id: number): ObstacleRecord | null {
+  for (let i = 0; i < s.activeCount; i++) {
+    if (s.active[i].id === id) {
+      return s.active[i];
+    }
+  }
+  return null;
+}
+
+/** Swap-remove a live record back to the free list. Returns true when found. */
+export function removeRecord(s: StreamState, id: number): boolean {
+  for (let i = 0; i < s.activeCount; i++) {
+    if (s.active[i].id === id) {
+      const lastIndex = s.activeCount - 1;
+      const rec = s.active[i];
+      s.active[i] = s.active[lastIndex];
+      s.active[lastIndex] = rec;
+      s.activeCount = lastIndex;
+      s.free.push(rec);
+      return true;
+    }
+  }
+  return false;
 }

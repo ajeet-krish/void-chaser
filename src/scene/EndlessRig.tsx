@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import ShipModel from "./Ship";
-import { createRunner, stepRunner, restart, crash, RUNNER_TUNING } from "../game/runner";
-import { getStream, advanceStream, resetStream, activeObstacles } from "../game/stream";
+import { createRunner, stepRunner, restart, crash, collectCoin, applyBoost, RUNNER_TUNING } from "../game/runner";
+import { getStream, advanceStream, resetStream, activeObstacles, isHostile, findById, removeRecord } from "../game/stream";
 import { sweepFrame } from "../game/collision";
+import { loadBest, saveBest } from "../game/score";
 import type { Runner, RunState, SteerIntent } from "../game/types";
 
 const FOV_BASE = 64;
@@ -86,7 +87,10 @@ export default function EndlessRig() {
   const { camera, controls } = useThree();
 
   const getRunner = (): Runner => {
-    if (!runnerRef.current) runnerRef.current = createRunner();
+    if (!runnerRef.current) {
+      runnerRef.current = createRunner();
+      runnerRef.current.bestScore = loadBest();
+    }
     return runnerRef.current;
   };
 
@@ -157,6 +161,10 @@ export default function EndlessRig() {
 
       if (runner.state !== lastStateRef.current) {
         lastStateRef.current = runner.state;
+        if (runner.state === "crashed" && runner.score > runner.bestScore) {
+          runner.bestScore = runner.score;
+          saveBest(runner.score);
+        }
         setEngineOn(runner.state === "flying" || runner.state === "crashed");
       }
 
@@ -173,7 +181,20 @@ export default function EndlessRig() {
           motionScratch,
           streamState.activeCount
         );
-        if (hit !== null) crash(runner);
+        if (hit !== null) {
+          const rec = findById(streamState, hit.obstacleId);
+          if (rec !== null) {
+            if (isHostile(rec.kind)) {
+              crash(runner);
+            } else if (rec.kind === "coin") {
+              collectCoin(runner);
+              removeRecord(streamState, rec.id);
+            } else {
+              applyBoost(runner);
+              removeRecord(streamState, rec.id);
+            }
+          }
+        }
       }
 
       advanceStream(streamState, runner);
@@ -216,7 +237,10 @@ export default function EndlessRig() {
     }
   });
 
-  if (!runnerRef.current) runnerRef.current = createRunner();
+  if (!runnerRef.current) {
+    runnerRef.current = createRunner();
+    runnerRef.current.bestScore = loadBest();
+  }
 
   return (
     <group ref={groupRef} scale={0.45}>

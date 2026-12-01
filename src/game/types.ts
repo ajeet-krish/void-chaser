@@ -191,7 +191,11 @@ export interface Runner {
 }
 // Obstacle and stream contract (Phase 5.2)
 
-export type ObstacleKind = "asteroid" | "satellite" | "debris";
+/** Obstacle and collectible kinds. Asteroid, satellite and debris are hostile
+ *  and end the run on contact; coin and boost are collectibles and never end
+ *  the run. This hostile/collectible split is asserted by a helper in
+ *  src/game/stream.ts. */
+export type ObstacleKind = "asteroid" | "satellite" | "debris" | "coin" | "boost";
 
 /** One pooled obstacle instance in ship-relative corridor coordinates. */
 export interface ObstacleRecord {
@@ -222,6 +226,14 @@ export interface HitEvent {
   distance: number;
 }
 
+/** Collectible kinds: never end the run. For collectibles,
+ *  ObstacleRecord.radius carries the pickup radius (coin and boost use 1.4,
+ *  which doubles as the generous pickup reach). */
+export type CollectKind = "coin" | "boost";
+
+/** Kinds that end the run on contact. */
+export type HostileKind = "asteroid" | "satellite" | "debris";
+
 // Phase 5.2 shared simulation shapes: stream state and collision motion.
 // Owned here per the single shared-shape rule; module implementations import these.
 
@@ -249,6 +261,9 @@ export interface StreamState {
   free: ObstacleRecord[];
   /** True when the most recent generated row blocked two columns. */
   previousRowBlockedTwo: boolean;
+  /** Rows generated since the last boost cell was placed. Drives the rule
+   *  that boosts never appear on consecutive dressing opportunities. */
+  rowsSinceBoost: number;
 }
 
 /** Ship and obstacle motion for a single simulation frame. */

@@ -9,6 +9,7 @@ import { describe, it, expect } from "vitest";
 import {
   RUNNER_TUNING,
   applyBoost,
+  collectCoin,
   crash,
   createRunner,
   restart,
@@ -293,5 +294,63 @@ describe("runner boost, crash, restart and robustness", () => {
     expect(r.state).toBe("ready");
     expect(r.distance).toBe(0);
     expect(r.bestScore).toBe(777);
+  });
+});
+
+describe("runner coin scoring", () => {
+  it("collectCoin credits only while flying, applies floor(distance) + 10*coins, and the next step keeps it", () => {
+    const r = createRunner();
+
+    // ready: collectCoin is a no-op.
+    collectCoin(r);
+    expect(r.state).toBe("ready");
+    expect(r.coins).toBe(0);
+    expect(r.score).toBe(0);
+
+    // First step auto-starts the run; now coins credit and score follows the
+    // shared formula floor(distance) + 10 * coins.
+    stepRunner(r, 0.05, IDLE);
+    expect(r.state).toBe("flying");
+    const d1 = r.distance;
+    collectCoin(r);
+    expect(r.coins).toBe(1);
+    expect(r.score).toBe(Math.floor(d1) + 10);
+    collectCoin(r);
+    expect(r.coins).toBe(2);
+    expect(r.score).toBe(Math.floor(d1) + 20);
+
+    // crashed: collectCoin is a no-op, nothing moves.
+    crash(r);
+    const frozenCoins = r.coins;
+    const frozenScore = r.score;
+    collectCoin(r);
+    expect(r.state).toBe("crashed");
+    expect(r.coins).toBe(frozenCoins);
+    expect(r.score).toBe(frozenScore);
+
+    // restart lands in ready with zeroed run fields; collectCoin stays a no-op.
+    restart(r);
+    collectCoin(r);
+    expect(r.state).toBe("ready");
+    expect(r.coins).toBe(0);
+    expect(r.score).toBe(0);
+
+    // Fly again, credit one coin, then take a normal step: the step
+    // recomputes score from distance and coins, so the coin increment must
+    // survive (no overwrite back to plain floor(distance)).
+    stepRunner(r, 0.05, IDLE);
+    expect(r.state).toBe("flying");
+    collectCoin(r);
+    expect(r.coins).toBe(1);
+    const scoreAfterCollect = r.score;
+    expect(scoreAfterCollect).toBe(Math.floor(r.distance) + 10);
+
+    stepRunner(r, 0.05, IDLE);
+    expect(r.state).toBe("flying");
+    expect(r.coins).toBe(1);
+    expect(r.score).toBe(Math.floor(r.distance) + r.coins * 10);
+    expect(r.score - Math.floor(r.distance), "coin credit must survive the step").toBe(10);
+    expect(r.score).toBeGreaterThanOrEqual(scoreAfterCollect);
+    expect(r.score).toBeGreaterThan(Math.floor(r.distance));
   });
 });

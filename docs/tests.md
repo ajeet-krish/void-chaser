@@ -116,3 +116,81 @@ Coverage summary: 28 cases across the 20 required items, 28 PASS, 0 FAIL. Runner
 Test-design notes (not production defects): (a) activeObstacles returns the fixed POOL_CAPACITY-slot array, so live-count assertions use the documented [0, activeCount) prefix rather than array.length, which is always 64; (b) the first advanceStream fills the horizon atomically (rows at 40, ~56, ~72, ~88 in one call), so the spacing test exempts that single multi-gap span alongside the 0 to 40 pre-roll, and every later delta is exactly one generated gap; (c) the early-spacing window is rows with spawnDistance < 100 + HORIZON, which is exactly the set generated while the runner distance was below 100 given the ~90 unit generation horizon.
 
 API-driven test updates (2026-12-01, coordinated signature changes only, no assertion changes): FrameMotion import moved from collision.ts to types.ts, sweepFrame call sites gained the required count argument (fixture array lengths), StreamState import moved from stream.ts to types.ts; `npx vitest run` exit 0 (28/28), `npx tsc --noEmit` exit 0.
+
+## 2026-12-01 - Phase 5.3: Test Report
+
+Phase 5.3 (pickups, boost discipline, crash-loop scoring and best-score persistence) test update. Test files only: `src/game/stream.test.ts` (repaired bound test, `rowsSinceBoost` added to the reset scalars, 4 new suites), `src/game/runner.test.ts` (1 new suite), `src/game/score.test.ts` (new file, 7 cases). No production module was modified; production SHAs (`stream.ts` b56595e, `runner.ts` b74c4d2, `score.ts` fee00ee) were verified identical before and after the mutation run.
+
+### Tests Written
+
+| Test Name | Type | What It Tests |
+|-----------|------|---------------|
+| stream pool bounds (repaired) | invariant | 10,000 ticks: live records <= derived dressed bound 36, activeCount <= POOL_CAPACITY, free-list conservation |
+| stream coin dressing | invariant | coin fields (spawnDistance >= 40, x in COL_X, radius 1.4, spin 0, y 0), single-column coin groups disjoint from hostile row distances, every dressed row (>= 52) has all 3 coins in a column no hostile of that row occupies, no orphan coins |
+| stream boost discipline | invariant | boost rows carry no hostile record, consecutive boosts >= 8 * GAP_MIN = 120 apart, every complete 3000-unit bucket late in a 5000-tick run holds >= 1 boost |
+| stream record removal | unit | removeRecord on a live id: true, activeCount -1, free +1, conservation kept, findById null, record not double-listed; repeat removal and an unissued id return false and change nothing |
+| stream hostile classification | unit | isHostile table covering all five ObstacleKinds |
+| runner coin scoring | unit | collectCoin is a no-op in ready and crashed, credits only while flying with floor(distance) + 10 * coins, the next normal step keeps the increment |
+| score formula (2 cases) | unit | scoreFor floor formula; non-finite distance or coins degrade to 0 instead of NaN |
+| score persistence round trip | integration | saveBest/loadBest against a stubbed localStorage under key starfarer:bestScore, reload in a fresh module instance, monotonicity |
+| score input validation (2 cases) | unit | NaN/negative/infinite/non-number rejected by saveBest (no write); missing/malformed/out-of-range payloads rejected by loadBest returning 0, with session-memory fallback |
+| score storage failure (2 cases) | unit | setItem throwing (private mode): no throw, memoryBest still updates, loadBest degrades to memory; write attempted exactly once |
+
+### Test Results
+
+```
+ RUN  v3.2.7 /Users/ajeet/Projects/Hackathons/launch-lab-3d
+ ✓ src/game/collision.test.ts (7 tests)
+ ✓ src/game/score.test.ts (7 tests)
+ ✓ src/game/runner.test.ts (14 tests)
+ ✓ src/game/stream.test.ts (12 tests)
+ Test Files  4 passed (4)
+      Tests  40 passed (40)
+npx tsc --noEmit exit 0
+```
+
+### Evidence Artifacts
+
+| Artifact Type | Command / Capture Method | Result Summary | Source SHA |
+|---------------|--------------------------|----------------|------------|
+| Full suite | `npx vitest run` | exit 0; "Test Files 4 passed (4), Tests 40 passed (40)" (was 27/28 with 1 failure) | HEAD 366d8f0612762646bd25f25a61e04c2ba32b2b86; stream.ts b56595e6, runner.ts b74c4d24, score.ts fee00eeb |
+| Per-test listing | `npx vitest run --reporter=verbose` | exit 0; 40 checkmarks, 0 failures; slowest: coin dressing 27 ms, passability 19 ms, stream total 60 ms | same as above |
+| Type gate | `npx tsc --noEmit` | exit 0 (4 test files type-check under strict mode) | same as above |
+| Invariant check (physics/sim) | free-list conservation loop inside the pool-bounds test: `activeCount + free.length === POOL_CAPACITY` at every tick | 0 violations across 10,000 ticks; max live 25 <= derived bound 36; final distance 29520.93 | stream.ts b56595e6 |
+| Mutation sanity (scratch, restored) | 5 in-place mutations of production files, targeted suite run, backup restored, `diff` clean | 5/5 caught: coin column (1 fail), boost cooldown 8 to 2 (1 fail), collectCoin state gate removed (1 fail), scoreFor floor dropped (2 fails), validation `>= 0` dropped (1 fail) | production SHAs identical after restore |
+
+### Per-Test Results
+
+| Test | Verdict | Duration | Notes |
+|------|---------|----------|-------|
+| stream pool bounds: 10,000 ticks within dressed bound 36 (repaired) | PASS | 1 ms | derived bound `floor((90+12)/15)+1 = 7 rows * (2 hostile + 3 coins) + 1 boost = 36`; observed max live 25; conservation 0 violations; distance 29520.93 |
+| stream coin dressing | PASS | 27 ms | 2,181 distinct coins over 10,000 ticks; 0 field violations; min coin spawnDistance 43.847 >= 40; 727 dressed hostile rows, 0 missing coin groups, 0 column violations, 0 orphan coins |
+| stream boost discipline | PASS | 2 ms | 17 boosts over 5,000 ticks; 0 boosts on hostile rows; min boost spacing 288.30 >= 120; complete late 3000-unit buckets hold 4, 4, 2; final distance 14023.78 |
+| stream record removal | PASS | 0 ms | live id: true, counts 15 to 14 active / 49 to 50 free (conservation 64), findById null, 0 live occurrences, exactly 1 free occurrence; repeat and unissued ids false; 500 post-removal ticks conserve |
+| stream hostile classification | PASS | 0 ms | 5-entry table: asteroid/satellite/debris true, coin/boost false |
+| stream passability (verified, unchanged) | PASS | 19 ms | still passes with coins: coins sit at row-12/-8/-4, never at a row distance, and each coin group is single-column, so every spawnDistance group stays <= 2 columns; no update needed |
+| stream determinism / first hazard / two-block / spacing / despawn / reset (unchanged, reset now also covers rowsSinceBoost) | PASS | 9 ms | pristine scalars include `rowsSinceBoost = 0`; 500-tick dirty run then record-for-record replay |
+| runner coin scoring (new) | PASS | 0 ms | ready no-op, flying credits (floor(distance) + 10 * coins), crashed no-op, restart no-op, next step keeps `score - floor(distance) = 10` |
+| score formula: floor + non-finite guard (2 cases) | PASS | 4 ms | 123.9/4 -> 163; NaN/Inf inputs never leak NaN out |
+| score round trip | PASS | 2 ms | empty -> 0; saveBest(420) writes `"420"`; fresh instance reloads 420; 419 ignored; 421 persists and reloads |
+| score saveBest rejection | PASS | 0 ms | NaN, -5, +/-Infinity, "999", null ignored with 0 writes; equal/lower values ignored |
+| score loadBest rejection | PASS | 0 ms | missing key and 8 malformed payloads (empty, NaN, -5, "abc", true, null, array, 1e999) -> 0; valid 750 accepted; later garbage falls back to memory 750 |
+| score storage failure (2 cases) | PASS | 2 ms | full blockage: no throw, memoryBest 999 kept, loadBest 999, regression refused; partial blockage: write attempted exactly once then fails, memory 640, loadBest 640 |
+| collision suite (unchanged) | PASS | 2 ms | 7/7 |
+| runner suite (unchanged) | PASS | 7 ms | 13/13 |
+| `npx tsc --noEmit` | PASS | n/a | exit 0 |
+| `npx vitest run` | PASS | 257 ms | exit 0, 40/40 |
+
+### Failure Analysis (resolved and reported)
+
+| Test | Root Cause | Suggested Fix |
+|------|-----------|---------------|
+| stream pool bounds (previously "live rows <= 16") | Test-design defect, not a production bug: the hardcoded 16 predates Phase 5.3 dressing, which adds up to 3 coins per hostile row plus one boost; observed max live rose from 7 to 25 | Fixed as specified: bound derived in-test from tuning constants as `floor((HORIZON + DESPAWN_BEHIND) / GAP_MIN) + 1 = 7` rows times `(2 + 3)` records plus `1` boost = 36, asserted alongside `activeCount <= POOL_CAPACITY`; the free/active conservation assertion was kept byte-for-byte |
+| Task assertion "every coin has spawnDistance >= 52" (verification deviation) | The 52 threshold keys the dressed ROW (`rowDistance >= FIRST_HAZARD_DISTANCE + COIN_LEAD_FIRST`); coins are placed at `row - 12 + i * 4`, so the earliest coin of the first dressed row (about 55.85 with seed 12345) sits near 43.85. Measured: 3 of 2,181 coins below 52, minimum 43.847. This matches the stated production rule "rows dress hostile rows (spawnDistance >= 52)" and is not a production bug | Test asserts the verified invariants instead: every coin spawnDistance >= FIRST_HAZARD_DISTANCE (40, guaranteed by the row gate), plus a reverse rule that every observed coin distance leads some hostile row >= 52, plus the forward free-column rule for all 727 dressed rows. If the orchestrator intended coins themselves to never spawn below 52, that is a production change for backend-dev, and this test is the one to flip |
+| Advisory (deliberately not asserted): `loadBest` adopts any valid stored value | `score.ts loadBest` assigns `best = parsed` whenever storage is readable, so in a partial storage failure (setItem throws but getItem still returns an older value, the historical Safari private-mode shape) a mid-session `loadBest` can lower session memory (memory 800, stored 500, loadBest returns 500). `EndlessRig` calls `loadBest` only at runner creation, so the exposure window is a component re-mount after a failed save | Not asserted, so a future fix will not break the suite; reported for orchestrator decision. Candidate fix: in `loadBest`, only raise `best` (`if (parsed > best) best = parsed`), or keep storage authoritative at startup only |
+
+Mutation sanity: 5/5 seeded production defects were caught by the new tests (coin column shift, boost cooldown 8 to 2, collectCoin state gate removal, scoreFor floor removal, `>= 0` validation removal); every mutation was restored from backup and `diff`-verified clean, with production SHAs unchanged.
+
+### Coverage Summary
+
+40 cases across 4 suites, 40 PASS, 0 FAIL (up from 28 with 1 failure). New coverage: coin dressing invariants (fields, free-column placement, parent-row threshold, no orphans), boost discipline (breather rows, 8-row cooldown as a 120-unit spacing floor, steady 3000-unit supply), removeRecord/findById lifecycle and conservation, isHostile classification, collectCoin state gating and score persistence across a normal step, scoreFor formula plus non-finite guard, localStorage round trip, input rejection on both save and load, and private-mode degradation. Phase 5.3 integrates with the Phase 5.2 suites: the passability, two-block, spacing, determinism, first-hazard, despawn and reset tests were re-run unchanged and all still pass with dressing present; the reset test now also proves `rowsSinceBoost` restarts at 0. Invariants exercised: activeCount + free.length = POOL_CAPACITY, live records <= dressed bound 36, z <= DESPAWN_BEHIND, per-group column occupancy <= 2, boost spacing >= 8 * GAP_MIN, score = floor(distance) + 10 * coins, best score monotonic and finite. Test files changed by this phase: the three `src/game/*.test.ts` files listed above; this docs/tests.md section is appended only.

@@ -148,6 +148,16 @@ export function applyBoost(r: Runner): void {
   r.boostRemainingS = RUNNER_TUNING.BOOST_DURATION_S;
 }
 
+/** Credits one collected coin. Only a live run collects; the score field is
+ *  recomputed on the next step from distance and coins. */
+export function collectCoin(r: Runner): void {
+  if (r.state !== "flying") {
+    return;
+  }
+  r.coins += 1;
+  r.score = Math.floor(r.distance) + r.coins * 10;
+}
+
 /** Plain object copy for the React store. Allocation happens here only, and
  *  callers invoke it at throttled intervals. */
 export function snapshotOf(r: Runner): RunnerSnapshot {

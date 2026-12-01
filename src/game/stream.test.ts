@@ -1,14 +1,19 @@
 // Phase 5.2 stream invariants: determinism, passability, first-hazard
 // distance, two-block discipline, spacing bounds, pool bounds, despawn and
-// reset. The stream is a module singleton, so every test reseeds it first
-// and drives it with fixed dt = 0.05 s steps in the order the scene rig
-// uses: stepRunner first (which grows distance), then advanceStream.
+// reset. Phase 5.3 adds pickup dressing: coin placement, boost discipline,
+// removeRecord/findById and isHostile classification. The stream is a module
+// singleton, so every test reseeds it first and drives it with fixed dt =
+// 0.05 s steps in the order the scene rig uses: stepRunner first (which
+// grows distance), then advanceStream.
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   STREAM_TUNING,
   activeObstacles,
   advanceStream,
+  findById,
   getStream,
+  isHostile,
+  removeRecord,
   resetStream,
 } from "./stream";
 import { createRunner, stepRunner } from "./runner";
@@ -61,6 +66,8 @@ function streamScalars(): Record<string, number | boolean> {
     idCounter: s.idCounter,
     freeLength: s.free.length,
     previousRowBlockedTwo: s.previousRowBlockedTwo,
+    // Phase 5.3: boost cooldown counter must also restart at 0 on reset.
+    rowsSinceBoost: s.rowsSinceBoost,
   };
 }
 
@@ -257,14 +264,38 @@ describe("stream spacing", () => {
 });
 
 describe("stream pool bounds", () => {
-  it("10,000 ticks keep live rows <= 16 and the free list conserved", () => {
+  it("10,000 ticks keep live records within the dressed worst case and the free list conserved", () => {
     resetStream(SCRIPT_SEED);
     const s = getStream();
     const r = createRunner();
+
+    // Dressed worst case (Phase 5.3 pickup dressing), derived from tuning:
+    // - A record despawns once z > DESPAWN_BEHIND and rows generate while
+    //   spawnDistance < distance + HORIZON, so every live record sits in the
+    //   window [distance - DESPAWN_BEHIND, distance + HORIZON): width
+    //   HORIZON + DESPAWN_BEHIND = 102 units.
+    // - Rows are spaced at least GAP_MIN = 15 units (rowGapAt clamps), so at
+    //   most floor(102 / 15) + 1 = 7 distinct row distances are live at once.
+    //   Every coin maps to its dressed parent row (coins lead by 12/8/4 and
+    //   never outlive it), so parent rows stay inside the same window.
+    // - A hostile row dresses with at most 2 hostile records plus COIN_COUNT
+    //   3 coins = 5 records (COIN_COUNT is private to stream.ts).
+    // - Boosts reset rowsSinceBoost and need BOOST_COOLDOWN_ROWS = 8 more
+    //   rows, i.e. >= 8 * 15 = 120 > 102 units apart, so at most one boost
+    //   is ever live in the window.
+    // bound = 7 rows * 5 records + 1 boost = 36. The old test hardcoded 16,
+    // a round margin above the pre-dressing 7 * 2 = 14 that coin dressing
+    // now exceeds (observed max live: 25 with seed 12345).
+    const windowUnits = STREAM_TUNING.HORIZON + STREAM_TUNING.DESPAWN_BEHIND; // 102
+    const maxLiveRows = Math.floor(windowUnits / STREAM_TUNING.GAP_MIN) + 1; // 7
+    const maxPerDressedRow = 2 + 3; // 2 hostile records + 3 coins
+    const DRESSED_BOUND = maxLiveRows * maxPerDressedRow + 1; // 36, +1 live boost
+    expect(DRESSED_BOUND).toBe(36);
+
     let maxLive = 0;
     const capViolations: string[] = [];
     const conservationViolations: string[] = [];
-    const overSixteen: number[] = [];
+    const overBound: string[] = [];
 
     for (let i = 0; i < 10000; i++) {
       tick(r, s);
@@ -278,14 +309,16 @@ describe("stream pool bounds", () => {
           `tick ${i}: active ${s.activeCount} + free ${s.free.length} != ${STREAM_TUNING.POOL_CAPACITY}`,
         );
       }
-      if (s.activeCount > 16) overSixteen.push(i);
+      if (s.activeCount > DRESSED_BOUND) {
+        overBound.push(`tick ${i}: activeCount ${s.activeCount} > ${DRESSED_BOUND}`);
+      }
       if (s.activeCount > maxLive) maxLive = s.activeCount;
     }
 
     expect(capViolations).toEqual([]);
     expect(conservationViolations).toEqual([]);
-    expect(overSixteen).toEqual([]);
-    expect(maxLive).toBeLessThanOrEqual(16);
+    expect(overBound).toEqual([]);
+    expect(maxLive).toBeLessThanOrEqual(DRESSED_BOUND);
     expect(maxLive).toBeGreaterThan(0);
     expect(r.distance).toBeGreaterThan(20000);
     // activeObstacles returns the fixed-capacity array; live entries are
@@ -344,5 +377,299 @@ describe("stream reset", () => {
 
     resetStream(24680);
     expect(streamScalars()).toEqual(pristine);
+  });
+});
+
+// Phase 5.3: pickup dressing (coins on hostile rows, boosts on breathers),
+// record removal helpers and hostile classification.
+
+/** Mirrors the private COIN_LEAD_FIRST = 12 in stream.ts: hostile rows at or
+ *  beyond FIRST_HAZARD_DISTANCE + 12 = 52 are dressed with 3 coins at
+ *  row - 12, row - 8 and row - 4. */
+const FIRST_DRESSED_ROW = STREAM_TUNING.FIRST_HAZARD_DISTANCE + 12; // 52
+/** Pickup radius for coin and boost, mirrored from stream.ts PICKUP_RADIUS. */
+const PICKUP_RADIUS = 1.4;
+
+describe("stream coin dressing", () => {
+  it("coins lead their dressed row in the free column with radius 1.4, spin 0 and y 0", () => {
+    resetStream(SCRIPT_SEED);
+    const s = getStream();
+    const r = createRunner();
+
+    const coinIds = new Set<number>();
+    let coinCount = 0;
+    let minCoinSpawn = Infinity;
+    const fieldViolations: string[] = [];
+    const hostileRows = new Set<number>();
+    const hostileCols = new Map<number, Set<number>>();
+    const coinCols = new Map<number, Set<number>>();
+
+    for (let i = 0; i < 10000; i++) {
+      tick(r, s);
+      for (const o of liveRecords(s)) {
+        if (o.kind === "coin") {
+          if (!coinIds.has(o.id)) {
+            coinIds.add(o.id);
+            coinCount++;
+            if (o.spawnDistance < minCoinSpawn) minCoinSpawn = o.spawnDistance;
+            // Verified bound: coins dress rows >= 52 and lead them by 12/8/4,
+            // so a coin sits at row - 12 + i * 4 >= 40 = FIRST_HAZARD_DISTANCE.
+            // (It is NOT >= 52: the earliest coin of the first dressed row
+            // (~55.85 with seed 12345) sits near 43.85, below 52. The 52
+            // threshold keys the row, not the coin.)
+            if (o.spawnDistance < STREAM_TUNING.FIRST_HAZARD_DISTANCE) {
+              fieldViolations.push(
+                `coin ${o.id} spawnDistance ${o.spawnDistance} < FIRST_HAZARD_DISTANCE`,
+              );
+            }
+            if (!STREAM_TUNING.COL_X.includes(o.x)) {
+              fieldViolations.push(`coin ${o.id} x ${o.x} outside COL_X`);
+            }
+            if (o.radius !== PICKUP_RADIUS) {
+              fieldViolations.push(`coin ${o.id} radius ${o.radius} != ${PICKUP_RADIUS}`);
+            }
+            if (o.spin !== 0) fieldViolations.push(`coin ${o.id} spin ${o.spin} != 0`);
+            if (o.y !== 0) fieldViolations.push(`coin ${o.id} y ${o.y} != 0`);
+          }
+          let xs = coinCols.get(o.spawnDistance);
+          if (!xs) {
+            xs = new Set();
+            coinCols.set(o.spawnDistance, xs);
+          }
+          xs.add(o.x);
+        } else if (isHostile(o.kind)) {
+          hostileRows.add(o.spawnDistance);
+          let cols = hostileCols.get(o.spawnDistance);
+          if (!cols) {
+            cols = new Set();
+            hostileCols.set(o.spawnDistance, cols);
+          }
+          cols.add(o.x);
+        }
+      }
+    }
+
+    expect(fieldViolations).toEqual([]);
+    expect(coinCount, "run must dress many rows").toBeGreaterThan(500);
+    expect(coinCols.size).toBeGreaterThan(100);
+    expect(minCoinSpawn).toBeGreaterThanOrEqual(STREAM_TUNING.FIRST_HAZARD_DISTANCE);
+
+    // Each coin group (one spawnDistance) sits in exactly one column and
+    // never lands on a hostile row distance: coins lead their row, so the
+    // two distance sets are disjoint. This is also why the Phase 5.2
+    // passability test (<= 2 columns per spawnDistance group) still holds
+    // with coins present.
+    for (const [csd, xs] of coinCols) {
+      expect(
+        xs.size,
+        `coin distance ${csd} spans columns ${[...xs].join(",")}`,
+      ).toBe(1);
+      expect(
+        hostileRows.has(csd),
+        `coin distance ${csd} equals a hostile row distance`,
+      ).toBe(false);
+    }
+
+    // Forward rule: every hostile row at or beyond 52 is dressed with all
+    // three coins, and every one of those coins sits in a column that row
+    // does NOT occupy, i.e. the free column. Collecting the coins never
+    // requires flying through a hostile of the same row.
+    const colViolations: string[] = [];
+    const missingCoins: string[] = [];
+    let dressedRows = 0;
+    for (const rowD of hostileRows) {
+      if (rowD < FIRST_DRESSED_ROW) continue;
+      dressedRows++;
+      const rowHostile = hostileCols.get(rowD);
+      expect(rowHostile, `row ${rowD} must have hostile records`).toBeDefined();
+      const coinXs = new Set<number>();
+      for (let i = 0; i < 3; i++) {
+        // Same expression as stream.ts (rowDistance - 12) + i * 4, so the
+        // lookup keys match bitwise.
+        const csd = rowD - 12 + i * 4;
+        const xs = coinCols.get(csd);
+        if (!xs || xs.size === 0) {
+          missingCoins.push(`row ${rowD} missing coin group at ${csd}`);
+          continue;
+        }
+        for (const x of xs) coinXs.add(x);
+      }
+      if (coinXs.size !== 1) {
+        colViolations.push(`row ${rowD} coins span ${coinXs.size} columns: ${[...coinXs]}`);
+      }
+      for (const x of coinXs) {
+        if (rowHostile !== undefined && rowHostile.has(x)) {
+          colViolations.push(`row ${rowD}: coin column ${x} is occupied by a hostile`);
+        }
+      }
+    }
+    expect(missingCoins).toEqual([]);
+    expect(colViolations).toEqual([]);
+    expect(dressedRows, "dressing rule must be exercised").toBeGreaterThan(100);
+
+    // Reverse rule: no orphan coins. Every observed coin distance must be
+    // one of the three lead positions of some dressed hostile row (>= 52).
+    const dressedRowSet = [...hostileRows].filter((d) => d >= FIRST_DRESSED_ROW);
+    const orphanCoins: number[] = [];
+    for (const csd of coinCols.keys()) {
+      const leads = dressedRowSet.some(
+        (rowD) => Math.abs(rowD - 12 - csd) < 1e-6 || Math.abs(rowD - 8 - csd) < 1e-6 ||
+          Math.abs(rowD - 4 - csd) < 1e-6,
+      );
+      if (!leads) orphanCoins.push(csd);
+    }
+    expect(orphanCoins).toEqual([]);
+  });
+});
+
+describe("stream boost discipline", () => {
+  it("boosts sit on breather rows at least 8 rows apart and appear once per 3000 units late", () => {
+    resetStream(SCRIPT_SEED);
+    const s = getStream();
+    const r = createRunner();
+
+    const hostileRows = new Set<number>();
+    const boostIds = new Set<number>();
+    const boostSpawns = new Set<number>();
+    const fieldViolations: string[] = [];
+
+    for (let i = 0; i < 5000; i++) {
+      tick(r, s);
+      for (const o of liveRecords(s)) {
+        if (isHostile(o.kind)) {
+          hostileRows.add(o.spawnDistance);
+        } else if (o.kind === "boost") {
+          if (!boostIds.has(o.id)) {
+            boostIds.add(o.id);
+            boostSpawns.add(o.spawnDistance);
+            if (o.x !== 0 || o.y !== 0) {
+              fieldViolations.push(`boost ${o.id} at (${o.x}, ${o.y}) != (0, 0)`);
+            }
+            if (o.radius !== PICKUP_RADIUS) {
+              fieldViolations.push(`boost ${o.id} radius ${o.radius} != ${PICKUP_RADIUS}`);
+            }
+            if (o.spin !== 0) fieldViolations.push(`boost ${o.id} spin ${o.spin} != 0`);
+            if (o.spawnDistance < STREAM_TUNING.FIRST_HAZARD_DISTANCE) {
+              fieldViolations.push(`boost ${o.id} spawnDistance ${o.spawnDistance} < 40`);
+            }
+          }
+        }
+      }
+    }
+
+    expect(fieldViolations).toEqual([]);
+
+    // Breather rule: a boost never shares its spawnDistance with a hostile
+    // record, so its row carries no hazard.
+    for (const b of boostSpawns) {
+      expect(
+        hostileRows.has(b),
+        `boost row ${b} also carries a hostile record`,
+      ).toBe(false);
+    }
+
+    const boosts = [...boostSpawns].sort((a, b) => a - b);
+    expect(boosts.length, "boosts must actually appear").toBeGreaterThanOrEqual(10);
+
+    // Cooldown rule: rowsSinceBoost resets on placement and needs
+    // BOOST_COOLDOWN_ROWS = 8 more generated rows, each at least GAP_MIN
+    // apart, so consecutive boosts are >= 8 * GAP_MIN = 120 units apart.
+    const minRowSeparation = 8 * STREAM_TUNING.GAP_MIN; // 120
+    for (let i = 1; i < boosts.length; i++) {
+      const gap = boosts[i] - boosts[i - 1];
+      expect(
+        gap,
+        `boosts at ${boosts[i - 1]} and ${boosts[i]} are ${gap} apart (< ${minRowSeparation})`,
+      ).toBeGreaterThanOrEqual(minRowSeparation);
+    }
+
+    // Steady supply: once the cooldown saturates (well before distance 3000),
+    // every complete 3000-unit bucket late in the run holds at least one
+    // boost. With seed 12345 over 5000 ticks the buckets are 4, 4, 2.
+    const bucketSize = 3000;
+    const lateBuckets: number[] = [];
+    for (let k = 1; (k + 1) * bucketSize <= r.distance; k++) {
+      const count = boosts.filter((b) => b >= k * bucketSize && b < (k + 1) * bucketSize).length;
+      lateBuckets.push(count);
+      expect(
+        count,
+        `bucket ${k} [${k * bucketSize}, ${(k + 1) * bucketSize}) holds ${count} boosts`,
+      ).toBeGreaterThanOrEqual(1);
+    }
+    expect(lateBuckets.length, "run must span at least 3 complete late buckets").toBeGreaterThanOrEqual(3);
+    expect(r.distance).toBeGreaterThan(12000);
+  });
+});
+
+describe("stream record removal", () => {
+  it("removeRecord retires a live id exactly once; unknown ids change nothing", () => {
+    resetStream(SCRIPT_SEED);
+    const s = getStream();
+    const r = createRunner();
+    for (let i = 0; i < 3000; i++) tick(r, s);
+
+    const live = liveRecords(s);
+    expect(live.length, "run must have live records").toBeGreaterThan(0);
+    const target = live[Math.floor(live.length / 2)];
+    const id = target.id;
+
+    // The id is listed exactly once in the live prefix and findById returns
+    // that very record.
+    expect(live.filter((o) => o.id === id).length).toBe(1);
+    expect(findById(s, id)).toBe(target);
+
+    const beforeCount = s.activeCount;
+    const beforeFree = s.free.length;
+
+    expect(removeRecord(s, id)).toBe(true);
+    expect(s.activeCount).toBe(beforeCount - 1);
+    expect(s.free.length).toBe(beforeFree + 1);
+    // Conservation still holds after the removal.
+    expect(s.activeCount + s.free.length).toBe(STREAM_TUNING.POOL_CAPACITY);
+
+    // The id is gone from the live prefix (no stale slot in [0, activeCount))
+    // and the record is listed exactly once in the free list: never both.
+    expect(findById(s, id)).toBeNull();
+    expect(liveRecords(s).some((o) => o.id === id)).toBe(false);
+    expect(s.free.filter((o) => o === target).length).toBe(1);
+
+    // Removing the same id again is a no-op that reports false.
+    expect(removeRecord(s, id)).toBe(false);
+    expect(s.activeCount).toBe(beforeCount - 1);
+    expect(s.free.length).toBe(beforeFree + 1);
+
+    // An id that was never issued: false, nothing changes.
+    const unknownId = s.idCounter;
+    expect(findById(s, unknownId)).toBeNull();
+    expect(removeRecord(s, unknownId)).toBe(false);
+    expect(s.activeCount).toBe(beforeCount - 1);
+    expect(s.free.length).toBe(beforeFree + 1);
+
+    // The stream keeps running cleanly afterwards: conservation holds and
+    // the freed record can be handed out again (it gets a fresh id).
+    for (let i = 0; i < 500; i++) {
+      tick(r, s);
+      if (s.activeCount + s.free.length !== STREAM_TUNING.POOL_CAPACITY) {
+        throw new Error(`tick ${i}: conservation broken after removal`);
+      }
+    }
+    expect(s.idCounter).toBeGreaterThan(id);
+    expect(findById(s, id)).toBeNull();
+  });
+});
+
+describe("stream hostile classification", () => {
+  it("isHostile is true for asteroid/satellite/debris and false for coin/boost", () => {
+    const table: { kind: Parameters<typeof isHostile>[0]; hostile: boolean }[] = [
+      { kind: "asteroid", hostile: true },
+      { kind: "satellite", hostile: true },
+      { kind: "debris", hostile: true },
+      { kind: "coin", hostile: false },
+      { kind: "boost", hostile: false },
+    ];
+    expect(table.length).toBe(5);
+    for (const { kind, hostile } of table) {
+      expect(isHostile(kind), `isHostile(${kind})`).toBe(hostile);
+    }
   });
 });
