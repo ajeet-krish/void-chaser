@@ -24,6 +24,12 @@ export const STREAM_TUNING: {
   readonly TWO_BLOCK_MIN_D: number;
   readonly SHIP_SEED_DEFAULT: number;
   readonly MAX_ROWS_PER_CALL: number;
+  /** Fraction of eligible hostile rows dressed with a coin line. */
+  readonly COIN_DRESS_CHANCE: number;
+  /** Rows between shield rings. */
+  readonly SHIELD_COOLDOWN_ROWS: number;
+  /** Chance per eligible breather row. */
+  readonly SHIELD_PLACEMENT_CHANCE: number;
 } = {
   HORIZON: 90,
   DESPAWN_BEHIND: 12,
@@ -40,6 +46,9 @@ export const STREAM_TUNING: {
   SHIP_SEED_DEFAULT: 1,
   // Defense in depth against float saturation at unreachable distances.
   MAX_ROWS_PER_CALL: 32,
+  COIN_DRESS_CHANCE: 0.45,
+  SHIELD_COOLDOWN_ROWS: 12,
+  SHIELD_PLACEMENT_CHANCE: 0.25,
 };
 
 const KIND_POOL: readonly ObstacleKind[] = ["asteroid", "satellite", "debris"];
@@ -54,7 +63,7 @@ const TWO_BLOCK_P_BASE = 0.35;
 const TWO_BLOCK_P_SPAN = 0.4;
 const SPEED_FLOOR = 1;
 const NEWTON_ITERATIONS = 4;
-const PICKUP_RADIUS = 1.4;
+const PICKUP_RADIUS = 1.1;
 const COIN_LEAD_FIRST = 12;
 const COIN_LEAD_STEP = 4;
 const COIN_COUNT = 3;
@@ -181,6 +190,7 @@ function generateRows(s: StreamState, r: Runner): void {
     }
     const rowDistance = s.nextRowDistance;
     s.rowsSinceBoost += 1;
+    s.rowsSinceShield += 1;
     const gap = rowGapAt(r, rowDistance);
     const isFirstHazardRow = rowDistance <= STREAM_TUNING.FIRST_HAZARD_DISTANCE;
     const breathRoll = nextRandom(s);
@@ -189,13 +199,24 @@ function generateRows(s: StreamState, r: Runner): void {
     s.nextRowDistance = rowDistance + gap;
     if (isBreather) {
       s.previousRowBlockedTwo = false;
+      let boostPlaced = false;
       if (
         s.rowsSinceBoost >= BOOST_COOLDOWN_ROWS &&
         nextRandom(s) < BOOST_PLACEMENT_CHANCE
       ) {
-        const placed = spawnPickupFromFreeList(s, r, rowDistance, "boost", 0, 0);
-        if (placed) {
+        boostPlaced = spawnPickupFromFreeList(s, r, rowDistance, "boost", 0, 0);
+        if (boostPlaced) {
           s.rowsSinceBoost = 0;
+        }
+      }
+      if (
+        !boostPlaced &&
+        s.rowsSinceShield >= STREAM_TUNING.SHIELD_COOLDOWN_ROWS &&
+        nextRandom(s) < STREAM_TUNING.SHIELD_PLACEMENT_CHANCE
+      ) {
+        const placed = spawnPickupFromFreeList(s, r, rowDistance, "shield", 0, 0);
+        if (placed) {
+          s.rowsSinceShield = 0;
         }
       }
       continue;
@@ -225,7 +246,10 @@ function generateRows(s: StreamState, r: Runner): void {
       spawnFromFreeList(s, r, rowDistance, (freeColumn + 1) % columnCount);
       spawnFromFreeList(s, r, rowDistance, (freeColumn + 2) % columnCount);
     }
-    if (rowDistance >= STREAM_TUNING.FIRST_HAZARD_DISTANCE + COIN_LEAD_FIRST) {
+    if (
+      rowDistance >= STREAM_TUNING.FIRST_HAZARD_DISTANCE + COIN_LEAD_FIRST &&
+      nextRandom(s) < STREAM_TUNING.COIN_DRESS_CHANCE
+    ) {
       // Coins mark the validated free column so the safe route is signposted.
       const coinX = STREAM_TUNING.COL_X[freeColumn];
       for (let i = 0; i < COIN_COUNT; i++) {
@@ -275,6 +299,7 @@ export function getStream(): StreamState {
       free: pool.slice(),
       previousRowBlockedTwo: false,
       rowsSinceBoost: 0,
+      rowsSinceShield: 0,
     };
   }
   return streamSingleton;
@@ -283,7 +308,8 @@ export function getStream(): StreamState {
 /** Reseed and clear the stream: rngState becomes seed >>> 0 (default
  *  SHIP_SEED_DEFAULT), the horizon restarts at FIRST_HAZARD_DISTANCE, ids
  *  restart at 1, every pool record returns to the free list, the
- *  previous-row two-block flag clears, and rowsSinceBoost restarts at 0. */
+ *  previous-row two-block flag clears, and rowsSinceBoost and
+ *  rowsSinceShield restart at 0. */
 export function resetStream(seed?: number): void {
   const s = getStream();
   const useSeed = seed === undefined ? STREAM_TUNING.SHIP_SEED_DEFAULT : seed;
@@ -299,6 +325,7 @@ export function resetStream(seed?: number): void {
   }
   s.previousRowBlockedTwo = false;
   s.rowsSinceBoost = 0;
+  s.rowsSinceShield = 0;
 }
 
 /** Advance the stream one frame. Order matters: obstacles move and despawn

@@ -3,16 +3,21 @@
 //   - ramp closed form within 1e-9 at t = 50 s,
 //   - speed <= SPEED_MAX at every sampled step, with strict < checked only
 //     at the representable 1000 s horizon (gap ~5.1e-10, above ulp(62)),
-//   - frame-rate independence: runT and speed to 1e-9, distance to 0.15%
-//     relative because distance accumulates as an O(dt) right-endpoint sum.
+//   - frame-rate independence: runT and speed to 1e-9, distance to 0.25%
+//     relative because distance accumulates as an O(dt) right-endpoint sum
+//     (measured 0.1894% at t = 10 s with SPEED_START 18), plus both sums
+//     tracked against the analytic distance closed form.
 import { describe, it, expect } from "vitest";
 import {
   RUNNER_TUNING,
+  absorbHit,
   applyBoost,
   collectCoin,
+  collectShield,
   crash,
   createRunner,
   restart,
+  snapshotOf,
   stepRunner,
 } from "./runner";
 import type { Runner, SteerIntent } from "./types";
@@ -30,6 +35,13 @@ function stepSeconds(r: Runner, dtS: number, seconds: number, intent: SteerInten
 /** Analytic ramp: SPEED_MAX - (SPEED_MAX - SPEED_START) * exp(-t / SPEED_TAU_S). */
 function closedFormSpeed(t: number): number {
   return T.SPEED_MAX - (T.SPEED_MAX - T.SPEED_START) * Math.exp(-t / T.SPEED_TAU_S);
+}
+
+/** Analytic distance: integral of the ramp,
+ *  SPEED_MAX*t - (SPEED_MAX - SPEED_START)*SPEED_TAU_S*(1 - exp(-t/SPEED_TAU_S)). */
+function closedFormDistance(t: number): number {
+  return T.SPEED_MAX * t
+    - (T.SPEED_MAX - T.SPEED_START) * T.SPEED_TAU_S * (1 - Math.exp(-t / T.SPEED_TAU_S));
 }
 
 const RUN_FIELDS: (keyof Runner)[] = [
@@ -51,7 +63,9 @@ describe("runner auto-start", () => {
     // One step integrates speed at the right endpoint of [0, 0.05].
     expect(r.speed).toBeCloseTo(closedFormSpeed(r.runT), 12);
     expect(r.distance).toBeCloseTo(r.speed * 0.05, 12);
-    expect(r.distance).toBeGreaterThan(1.2);
+    // Playtest round 2 floor: the ramp now starts at SPEED_START (18), so the
+    // first right endpoint yields distance > SPEED_START * dt, not > 1.2.
+    expect(r.distance).toBeGreaterThan(T.SPEED_START * 0.05);
   });
 });
 
@@ -82,7 +96,8 @@ describe("runner speed ramp", () => {
     expect(Math.abs(r.runT - 1000)).toBeLessThan(1e-6);
     expect(r.speed).toBeLessThan(T.SPEED_MAX);
     const gap = T.SPEED_MAX - r.speed;
-    // 37 * exp(-1000 / 40) = 5.14e-10, representable above ulp(62) ~ 7.1e-15.
+    // (SPEED_MAX - SPEED_START) * exp(-1000 / SPEED_TAU_S) = 44 * e^-25
+    // = 6.11e-10, representable above ulp(62) ~ 7.1e-15.
     // Strict < is not asserted at horizons beyond ~1450 s: the gap then
     // rounds below the ulp of 62 and speed equals SPEED_MAX exactly.
     expect(gap).toBeGreaterThan(4e-10);
@@ -91,7 +106,7 @@ describe("runner speed ramp", () => {
 });
 
 describe("runner frame-rate independence", () => {
-  it("1000 x 0.01 s vs 100 x 0.1 s: runT and speed within 1e-9, distance within 0.15%", () => {
+  it("1000 x 0.01 s vs 100 x 0.1 s: runT and speed within 1e-9, distance within 0.25%", () => {
     const fine = createRunner();
     for (let i = 0; i < 1000; i++) stepRunner(fine, 0.01, IDLE);
     const coarse = createRunner();
@@ -100,13 +115,24 @@ describe("runner frame-rate independence", () => {
     expect(Math.abs(fine.runT - coarse.runT)).toBeLessThan(1e-9);
     expect(Math.abs(fine.speed - coarse.speed)).toBeLessThan(1e-9);
 
+    // Both integrators track the analytic distance integral to their own
+    // right-endpoint truncation term: dt = 0.01 sums within 0.1 of the
+    // closed form (measured 0.049), dt = 0.1 sums within 1 (measured 0.486).
+    const d10 = closedFormDistance(10);
+    expect(Math.abs(fine.distance - d10), "fine sum vs closed form").toBeLessThan(0.1);
+    expect(Math.abs(coarse.distance - d10), "coarse sum vs closed form").toBeLessThan(1);
+
     const rel = Math.abs(fine.distance - coarse.distance) / Math.max(fine.distance, coarse.distance);
     // Right-endpoint truncation is O(dt): the dt = 0.1 sum overshoots the
-    // dt = 0.01 sum by about (0.1 - 0.01) / 2 * (f(10) - f(0)) = 0.368 units,
-    // which is 0.1256% of 293 at the 10 s horizon.
-    expect(rel).toBeLessThan(0.0015);
-    expect(fine.distance).toBeGreaterThan(290);
-    expect(coarse.distance).toBeGreaterThan(290);
+    // dt = 0.01 sum by about (0.1 - 0.01) / 2 * (v(10) - v(0)) units, where
+    // v(10) - v(0) = 27.73 - SPEED_START(18) = 9.73, i.e. 0.438 units.
+    // With SPEED_START 25 that term was 0.368 of 293 (0.1256%); the slower
+    // start shrinks the distance integral more than the term, so the
+    // measured 10 s relative gap is now 0.1894% of 230.7 (tolerance 0.25%).
+    expect(rel).toBeLessThan(0.0025);
+    // Speed never drops below the ramp start, so both sums beat v0 * 10.
+    expect(fine.distance).toBeGreaterThan(T.SPEED_START * 10);
+    expect(coarse.distance).toBeGreaterThan(T.SPEED_START * 10);
   });
 });
 
@@ -242,6 +268,9 @@ describe("runner boost, crash, restart and robustness", () => {
     r.coins = 7;
     expect(r.distance).toBeGreaterThan(0);
     expect(r.coins).toBe(7);
+    // Spend the starting shield charge so restart has something to restore.
+    expect(absorbHit(r), "held charge absorbs the first hit").toBe(true);
+    expect(r.shield).toBe(false);
 
     restart(r);
 
@@ -250,6 +279,7 @@ describe("runner boost, crash, restart and robustness", () => {
       expect(r[f], `field ${f} must be zero after restart`).toBe(0);
     }
     expect(r.bestScore).toBe(4242);
+    expect(r.shield, "restart restores the spent shield charge").toBe(true);
   });
 
   it("invalid dt (NaN, Inf, -Inf, -1, 0) is a no-op", () => {
@@ -352,5 +382,75 @@ describe("runner coin scoring", () => {
     expect(r.score - Math.floor(r.distance), "coin credit must survive the step").toBe(10);
     expect(r.score).toBeGreaterThanOrEqual(scoreAfterCollect);
     expect(r.score).toBeGreaterThan(Math.floor(r.distance));
+  });
+});
+
+// Playtest round 2: shield lifecycle. The runner now carries a boolean shield
+// charge: true at creation, true after restart, spendable by absorbHit and
+// rechargable by collectShield (flying only). The snapshot exposes it to the
+// HUD, so every transition is asserted through both the live field and
+// snapshotOf.
+describe("runner shield lifecycle", () => {
+  it("createRunner starts shield held, absorbHit consumes it once, snapshotOf mirrors both", () => {
+    const r = createRunner();
+    expect(r.shield, "every run starts with one charge").toBe(true);
+    expect(snapshotOf(r).shield).toBe(true);
+
+    expect(absorbHit(r), "first hit is absorbed").toBe(true);
+    expect(r.shield).toBe(false);
+    expect(snapshotOf(r).shield, "snapshot mirrors the spent charge").toBe(false);
+
+    expect(absorbHit(r), "second hit finds no charge").toBe(false);
+    expect(r.shield, "a spent charge never flips back on its own").toBe(false);
+    expect(snapshotOf(r).shield).toBe(false);
+  });
+
+  it("collectShield no-ops outside flying and recharges for exactly one more absorb", () => {
+    const r = createRunner();
+
+    // ready: forced-spent charge must stay spent (no auto collect).
+    r.shield = false;
+    collectShield(r);
+    expect(r.shield, "ready state must not collect a shield").toBe(false);
+
+    // flying: collects, and the recharge is single-use.
+    stepRunner(r, 0.05, IDLE);
+    expect(r.state).toBe("flying");
+    collectShield(r);
+    expect(r.shield, "flying collects a shield").toBe(true);
+    expect(absorbHit(r)).toBe(true);
+    expect(r.shield).toBe(false);
+    expect(absorbHit(r), "recharged shield is consumed exactly once").toBe(false);
+
+    // crashed: forced-spent charge must stay spent.
+    crash(r);
+    r.shield = false;
+    collectShield(r);
+    expect(r.shield, "crashed state must not collect a shield").toBe(false);
+
+    // restart restores the charge; collectShield stays gated while ready.
+    restart(r);
+    expect(r.shield, "restart restores the charge").toBe(true);
+    r.shield = false;
+    collectShield(r);
+    expect(r.shield, "ready after restart must not collect a shield").toBe(false);
+  });
+
+  it("SPEED_START is 18 after playtest round 2; SPEED_MAX and TAU are unchanged", () => {
+    expect(T.SPEED_START).toBe(18);
+    expect(T.SPEED_MAX).toBe(62);
+    expect(T.SPEED_TAU_S).toBe(40);
+    expect(T.SPEED_START).toBeGreaterThan(0);
+    expect(T.SPEED_START).toBeLessThan(T.SPEED_MAX);
+
+    // The ramp closed form still matches the simulation with the new start
+    // value: one step lands on SPEED_MAX - (SPEED_MAX - SPEED_START) * e^(-dt/TAU).
+    const r = createRunner();
+    stepRunner(r, 0.1, IDLE);
+    expect(r.speed).toBeCloseTo(closedFormSpeed(r.runT), 12);
+    expect(r.speed).toBeCloseTo(
+      T.SPEED_MAX - (T.SPEED_MAX - T.SPEED_START) * Math.exp(-0.1 / T.SPEED_TAU_S),
+      12,
+    );
   });
 });

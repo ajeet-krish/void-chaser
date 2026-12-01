@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import ShipModel from "./Ship";
-import { mainRunner, stepRunner, restart, crash, collectCoin, applyBoost, RUNNER_TUNING } from "../game/runner";
+import { mainRunner, stepRunner, restart, crash, collectCoin, collectShield, absorbHit, applyBoost, RUNNER_TUNING } from "../game/runner";
 import { getStream, advanceStream, resetStream, activeObstacles, isHostile, findById, removeRecord } from "../game/stream";
 import { sweepFrame } from "../game/collision";
 import { loadBest, saveBest } from "../game/score";
@@ -205,10 +205,20 @@ export default function EndlessRig() {
           const rec = findById(streamState, hit.obstacleId);
           if (rec !== null) {
             if (isHostile(rec.kind)) {
-              crash(runner);
-              traumaRef.current = 1;
+              if (absorbHit(runner)) {
+                // Shield absorbed the hit: small shake, no crash. The obstacle
+                // is destroyed so it cannot re-trigger next frame.
+                traumaRef.current = 0.6;
+                removeRecord(streamState, rec.id);
+              } else {
+                crash(runner);
+                traumaRef.current = 1;
+              }
             } else if (rec.kind === "coin") {
               collectCoin(runner);
+              removeRecord(streamState, rec.id);
+            } else if (rec.kind === "shield") {
+              collectShield(runner);
               removeRecord(streamState, rec.id);
             } else {
               applyBoost(runner);
@@ -271,7 +281,7 @@ export default function EndlessRig() {
   });
 
   return (
-    <group ref={groupRef} scale={0.75}>
+    <group ref={groupRef} scale={1.0}>
       <ShipModel active={engineOn} />
     </group>
   );

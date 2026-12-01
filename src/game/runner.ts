@@ -16,7 +16,7 @@ import { scoreFor } from "./score";
  *  name, so these field names are part of the public contract. */
 export const RUNNER_TUNING = {
   /** Corridor units per second when a run starts. */
-  SPEED_START: 25,
+  SPEED_START: 18,
   /** Corridor units per second the forward ramp saturates at. */
   SPEED_MAX: 62,
   /** Time constant in seconds of the saturating forward speed ramp. */
@@ -63,6 +63,7 @@ export function createRunner(): Runner {
     score: 0,
     bestScore: 0,
     boostRemainingS: 0,
+    shield: true,
     bank: 0,
   };
 }
@@ -153,6 +154,7 @@ export function restart(r: Runner): void {
   r.coins = 0;
   r.score = 0;
   r.boostRemainingS = 0;
+  r.shield = true;
   r.bank = 0;
 }
 
@@ -172,6 +174,24 @@ export function collectCoin(r: Runner): void {
   r.score = scoreFor(r.distance, r.coins);
 }
 
+/** Credits a collected shield ring. Only a live run collects. */
+export function collectShield(r: Runner): void {
+  if (r.state !== "flying") {
+    return;
+  }
+  r.shield = true;
+}
+
+/** Consumes a held shield against one hostile hit. Returns true when the
+ *  hit was absorbed instead of ending the run. */
+export function absorbHit(r: Runner): boolean {
+  if (r.shield) {
+    r.shield = false;
+    return true;
+  }
+  return false;
+}
+
 /** Plain object copy for the React store. Allocation happens here only, and
  *  callers invoke it at throttled intervals. */
 export function snapshotOf(r: Runner): RunnerSnapshot {
@@ -185,6 +205,7 @@ export function snapshotOf(r: Runner): RunnerSnapshot {
     score: r.score,
     bestScore: r.bestScore,
     boostRemainingS: r.boostRemainingS,
+    shield: r.shield,
     bank: r.bank,
   };
 }

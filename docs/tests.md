@@ -194,3 +194,102 @@ Mutation sanity: 5/5 seeded production defects were caught by the new tests (coi
 ### Coverage Summary
 
 40 cases across 4 suites, 40 PASS, 0 FAIL (up from 28 with 1 failure). New coverage: coin dressing invariants (fields, free-column placement, parent-row threshold, no orphans), boost discipline (breather rows, 8-row cooldown as a 120-unit spacing floor, steady 3000-unit supply), removeRecord/findById lifecycle and conservation, isHostile classification, collectCoin state gating and score persistence across a normal step, scoreFor formula plus non-finite guard, localStorage round trip, input rejection on both save and load, and private-mode degradation. Phase 5.3 integrates with the Phase 5.2 suites: the passability, two-block, spacing, determinism, first-hazard, despawn and reset tests were re-run unchanged and all still pass with dressing present; the reset test now also proves `rowsSinceBoost` restarts at 0. Invariants exercised: activeCount + free.length = POOL_CAPACITY, live records <= dressed bound 36, z <= DESPAWN_BEHIND, per-group column occupancy <= 2, boost spacing >= 8 * GAP_MIN, score = floor(distance) + 10 * coins, best score monotonic and finite. Test files changed by this phase: the three `src/game/*.test.ts` files listed above; this docs/tests.md section is appended only.
+
+## 2026-12-01 - Playtest round 2: Test Report
+
+Playtest round 2 production changes (SPEED_START 25 -> 18, Runner.shield lifecycle, PICKUP_RADIUS 1.4 -> 1.1, COIN_DRESS_CHANCE 0.45 probabilistic coin dressing, shield-ring dressing with 12-row cooldown and boost XOR, ObstacleKind/CollectKind "shield", StreamState.rowsSinceShield). Test files only: `src/game/runner.test.ts` (14 -> 17 cases) and `src/game/stream.test.ts` (12 -> 13 cases). No production module was touched by testing; production SHAs verified identical before, during and after the mutation run.
+
+Source SHAs at test time: HEAD 5d0a14ac55fd1b1d7392af74250176d03eb5905 (round-2 changes uncommitted); runner.ts 67945384586efe0bb3a58df4e8f83163e4a30622eb09f531c3edf62d1258b7fe, stream.ts b6aea311b8821060f3d2a7d13fc8aa787a7ce985e1c69463f4b3b1120e987efd, types.ts 18cf17bcc36a90c3763d33c7677d3f1fd4ccd293d3a2f57c00c55b3b3f4283f9, collision.ts 2b3b1f8ffc250762a8da63cf8b633688dfa99be32de4678c40fc34d0280bec27, score.ts 31f52ced328d524d63f8a841165c3adb378bf59049e0b449f7180c0243b96989. Test SHAs: runner.test.ts 0c7aad7576e4096b233f8885d7528e4e153f58838696b66d7b3bd9f053e14d69, stream.test.ts 780737b4a04023f544059c4553017c54ab729df51a04a78646bb61ac33671db4, collision.test.ts 67a67ee04e1fdaadc7989815c72f718c0865ed4a5783395ab3db2dcffca7ebb6, score.test.ts 54701c74e179681ad10a67db65d06583d1719fdc6649ba9493959ca576036fef.
+
+Gate results: `npx vitest run` exit 0 (44/44, up from baseline 36/40 with 4 round-2 drift failures); `npx tsc --noEmit` exit 0.
+
+### Tests Written
+
+| Test Name | Type | What It Tests |
+|-----------|------|---------------|
+| runner shield lifecycle (3 cases) | unit | createRunner shield true + snapshotOf mirror; absorbHit consumes exactly once (second call false) with recharge via collectShield; collectShield gated to flying (ready/crashed no-ops) and restart restores a spent charge |
+| runner tuning pin | unit | SPEED_START is exactly 18, SPEED_MAX 62 and SPEED_TAU_S 40 unchanged, one-step ramp matches closed form with the new start |
+| stream shield discipline | invariant | 15,000-tick run: shields only on breather rows (no hostile shares spawnDistance), mapped generated-row gaps >= SHIELD_COOLDOWN_ROWS 12, distance gaps >= 12 * GAP_MIN, radius 1.1 at (0,0) spin 0, at most one pickup (boost or shield) per breather row, rowsSinceShield/rowsSinceBoost equal the captured rows since each kind's last placement |
+| stream coin dressing (reworked) | invariant | dressed fraction band [0.25, 0.65] over 500+ eligible rows (45% gate), per-dressed-row free-column/lead-distance/field rule held exactly, no coin group before FIRST_HAZARD_DISTANCE + 12, no orphans |
+| stream spacing clamp pins (extended) | invariant | SPEED_START * ROW_INTERVAL_S = 10.8 < GAP_MIN and the observed minimum real gap pins exactly at GAP_MIN |
+| reset scalar extension | invariant | streamScalars now includes rowsSinceShield, pristine after resetStream |
+| isHostile 6th kind | unit | shield classified non-hostile, table covers all 6 ObstacleKinds |
+
+### Test Results
+
+```
+ RUN  v3.2.7 /Users/ajeet/Projects/Hackathons/launch-lab-3d
+  ✓ src/game/collision.test.ts (7 tests) 5ms
+  ✓ src/game/score.test.ts (7 tests) 17ms
+  ✓ src/game/runner.test.ts (17 tests) 10ms
+  ✓ src/game/stream.test.ts (13 tests) 50ms
+  Test Files  4 passed (4)
+       Tests  44 passed (44)
+npx tsc --noEmit exit 0
+```
+
+### Evidence Artifacts
+
+| Artifact Type | Command / Capture Method | Result Summary | Source SHA |
+|---------------|--------------------------|----------------|------------|
+| Full suite | `npx vitest run` | exit 0; "Test Files 4 passed (4), Tests 44 passed (44)" (baseline before updates: exit 1, "Tests 4 failed 36 passed (40)") | HEAD 5d0a14ac; runner.ts 67945384586e, stream.ts b6aea311b882 |
+| Per-test listing | `npx vitest run --reporter=verbose` | exit 0; 44 checkmarks, 0 failures; stream suite 50ms, coin dressing 21ms, shield discipline 9ms | same as above |
+| Type gate | `npx tsc --noEmit` | exit 0, no output (4 test files type-check under strict mode) | same as above |
+| Invariant (sim cadence) | rowsSinceShield/rowsSinceBoost identity inside the shield suite: counter === captured rows since last placement | matched exactly (rowsSinceShield 37 = 1246 - 1 - 1208 captured ordering; rowsSinceBoost 15), 0 multi-pickup rows, 0 shield-on-hostile rows over 15,000 ticks | stream.ts b6aea311b882 |
+| Invariant (conservation + pool) | free-list loop `activeCount + free.length === POOL_CAPACITY` inside pool-bounds test | 0 violations across 10,000 ticks; max live <= derived bound 36 (coins now rarer, bound unchanged) | stream.ts b6aea311b882 |
+| Invariant (dressing band) | dressed fraction counted over eligible hostile rows >= 52 in the coin suite | 307/724 = 0.4240 in [0.25, 0.65]; 20,000-tick probe 633/1452 = 0.4360 | stream.ts b6aea311b882 |
+| Mutation sanity (scratch, restored) | 9 in-place mutations of runner.ts/stream.ts, targeted suite run, byte restore, SHA-256 verify | 9/9 CAUGHT: SPEED_START 18->25, restart shield=false, collectShield gate removed, absorbHit always-true, COIN_DRESS_CHANCE 0.45->1, SHIELD_COOLDOWN_ROWS 12->4, rowsSinceShield increment removed, boost/shield XOR removed, PICKUP_RADIUS 1.1->1.4; final SHAs match baseline: True True | production SHAs identical after restore |
+| Production-bug trace (scratch harness, deleted) | replay of EndlessRig.tsx lines 191-229 frame loop against collision.ts + runner.ts: head-on asteroid r=1.6, dt 0.05 | "frame 0: hit -> absorbed (shield spent, no crash) / frame 1: hit -> CRASH (no shield left)"; same obstacle id, no removeRecord on absorb | EndlessRig.tsx (uncommitted working tree) |
+
+### Per-Test Results
+
+| Test | Verdict | Duration | Notes |
+|------|---------|----------|-------|
+| runner auto-start (updated) | PASS | 1ms | first-step distance 0.903 > SPEED_START * 0.05 = 0.9 (old floor 1.2 hardcoded for start speed 25) |
+| runner speed ramp closed form @50s | PASS | 2ms | uses T.SPEED_START, works with 18 unchanged |
+| runner strict < SPEED_MAX @1000s | PASS | 1ms | gap 6.11e-10 = (62-18)*e^-25 in (4e-10, 1e-8); comment updated from 37* to 44* |
+| runner frame-rate independence (updated) | PASS | 0ms | distance rel 0.1894% < new 0.25% band; fine 230.738 / coarse 231.176 vs closed form 230.689 (errors 0.049 / 0.486); literal 290 replaced with SPEED_START * 10 and closedFormDistance(10) |
+| runner corridor/steering/bank (3, unchanged) | PASS | 3ms | clamps exact, 95% LAT_SPEED, bank sign and decay |
+| runner boost ratio (unchanged) | PASS | 0ms | 1.6 within 1e-6 |
+| runner crash freeze (unchanged) | PASS | 1ms | byte-identical JSON |
+| runner restart (extended) | PASS | 1ms | absorbs shield first (false after), restart restores shield true, bestScore 4242 kept |
+| runner invalid dt / mixed finite / corruption (3, unchanged) | PASS | 3ms | no-ops and finiteness intact with new start speed |
+| runner coin scoring (unchanged) | PASS | 0ms | collectCoin gating and score persistence |
+| runner shield lifecycle: create/snapshot/absorb-once (new) | PASS | 0ms | shield true at create, snapshot mirrors, absorb true then false |
+| runner shield lifecycle: collectShield gating + recharge (new) | PASS | 0ms | ready/crashed no-ops, flying collects, recharge consumed exactly once, restart restores |
+| runner shield lifecycle: SPEED_START pin (new) | PASS | 0ms | SPEED_START 18, MAX 62, TAU 40, one-step closed form match |
+| stream determinism (unchanged) | PASS | 5ms | same-seed 200-tick sequences identical, other seed diverges |
+| stream passability (unchanged) | PASS | 21ms | <= 2 of 3 columns per row with coins present |
+| stream first hazard (unchanged) | PASS | 2ms | min spawnDistance exactly 40 (coins/shields now 88 min / breather-only) |
+| stream two-block discipline (unchanged) | PASS | 5ms | 0 violations; see failure analysis note on classification artifact |
+| stream spacing (extended) | PASS | 1ms | 10.8 < 15 pin, minimum real gap exactly GAP_MIN (4 clamped gaps), max 37.03 <= 55, late > early |
+| stream pool bound (unchanged) | PASS | 2ms | bound 36 derived from tuning, conservation 0 violations, coins rarer so headroom grew |
+| stream despawn (unchanged) | PASS | 1ms | z <= 12 at every tick |
+| stream reset (extended) | PASS | 1ms | scalars now include rowsSinceShield, pristine after reset, 50-tick replay identical |
+| stream coin dressing (reworked) | PASS | 21ms | 921 unique coins over 10,000 ticks; dressed 307/724 eligible = 0.4240; min coin spawn 88 >= 52; 0 field violations (radius 1.1), 0 missing groups on dressed rows, 0 column violations, 0 orphans |
+| stream boost discipline (updated radius) | PASS | 4ms | 15 boosts, buckets 2/4/2 all >= 1, min spacing 276.41 >= 120, radius now 1.1 |
+| stream shield discipline (new) | PASS | 9ms | 24 shields over 15,000 ticks; row-gap min 12 / mean 50.43 / max 197; distance-gap min 446.36 / mean 1842.32 / max 7245.70; 0 hostile shares, 0 multi-pickup rows, counter identity matched, tuning pins 12/0.25 |
+| stream record removal (unchanged) | PASS | 3ms | lifecycle and conservation |
+| stream hostile classification (updated to 6) | PASS | 1ms | asteroid/satellite/debris true; coin/boost/shield false |
+| collision suite (unchanged) | PASS | 5ms | 7/7 |
+| score suite (unchanged) | PASS | 17ms | 7/7 |
+| `npx vitest run` | PASS | 287ms | exit 0, 44/44 |
+| `npx tsc --noEmit` | PASS | n/a | exit 0 |
+
+### Failure Analysis (resolved and reported)
+
+| Test | Root Cause | Suggested Fix |
+|------|-----------|---------------|
+| runner auto-start `distance > 1.2` (baseline FAIL) | Test-spec drift, not a production bug: with SPEED_START 18 the first right-endpoint step yields 18.055 * 0.05 = 0.903 < 1.2 | Fixed: floor replaced with the constant expression `T.SPEED_START * 0.05`, so future tuning changes track automatically |
+| runner frame-rate `distance within 0.15%` (baseline FAIL) | Test-spec drift: the O(dt) right-endpoint term grew from 0.045*(33.19-25) = 0.368 of 293 (0.1256%) to 0.045*(27.73-18) = 0.438 of 230.7 (0.1894%), because the slower start shrinks the 10 s integral more than the term | Fixed: tolerance raised to 0.25% with the derivation in the comment, plus two new constant-driven checks against the analytic distance closed form (0.1 and 1.0 unit bands, measured 0.049/0.486); literal 290 horizons replaced with `SPEED_START * 10` |
+| stream coin/boost `radius 1.4` (baseline FAIL, 2 tests) | Test-spec drift: PICKUP_RADIUS changed 1.4 -> 1.1 in round 2 | Fixed: mirrored test constant changed to 1.1 with an attribution comment; all three pickup kinds now assert it |
+| stream coin dressing forward rule (would fail after the radius fix) | Presence is now probabilistic: COIN_DRESS_CHANCE 0.45 dresses ~45% of eligible rows, so "every eligible row has 3 coins" is false by design (307/724 dressed with seed 12345) | Fixed as specified: forward rule now applies only to dressed rows and is held exactly (3 leads, single free column, no hostile overlap); presence asserted as a fraction band [0.25, 0.65] over 500+ eligible rows with both dressed and undressed counts strictly positive; reverse no-orphan rule and the FIRST_HAZARD_DISTANCE + 12 gate retained (coin floor asserted at >= 52 is seed-pinned for seed 12345 where the first dressed row is 100; the structural guarantee for arbitrary seeds is the row gate, documented in-test) |
+| PRODUCTION BUG: shield never survives a direct collision (EndlessRig.tsx, lines 207-214) | On a hostile hit `absorbHit(runner)` returns true and the run continues, but the isHostile branch never removes or skips the record (removeRecord exists only in the three collect branches at lines 217/220/223). The still-overlapping obstacle re-registers contact on the next frame, when the spent shield makes absorbHit return false and `crash(runner)` fires. Verified with a scratch replay of the rig frame loop against the real modules: "frame 0: hit -> absorbed" then "frame 1: hit -> CRASH" for the same obstacle id. The hull envelope spans ~7 units (nose entry z=-3.8 to hull exit z=3.2); clearing it in one frame needs dz >= 7, i.e. ~420 u/s at 60 fps, while max boosted speed is 99 u/s (dz <= 1.65), so EVERY direct collision still kills one frame after the shield absorbs | Not fixable from tests (component code, out of test surface). Suggested fix for backend-dev: on absorb success call `removeRecord(streamState, rec.id)` to mirror the collect branches (the shield visibly destroys the obstacle, shake already provided), or track a pass-through id for the rest of the overlap. Repro: fly straight into a column-0 asteroid holding a shield at any speed |
+| Advisory (deliberately not asserted): absorbHit has no run-state gate | `collectShield` only collects while flying, but `absorbHit` spends/returns true from any state (ready or crashed) if a charge is held. EndlessRig only sweeps while flying (line 191), so this is unreachable today | Not asserted, so adding a `state === "flying"` gate later will not break the suite; reported for orchestrator decision |
+| Advisory (test-design, not a defect): two-block test counts records, not hostiles | The two-block suite counts ids per spawnDistance, so a breather row carrying two pickups would read as a "two-block row". Correct production makes that impossible (boost/shield XOR, coin leads sit between the 15-unit row spacing), confirmed by the suite passing; it only surfaced when the XOR gate was deliberately removed, where it flagged alongside the shield suite | Optional hardening: filter `isHostile(o.kind)` when grouping in the two-block test; left unchanged because current production cannot produce the shape |
+
+Mutation sanity: 9/9 seeded defects were caught by the updated tests; every mutation was restored byte-for-byte and SHA-256 verified (runner.ts and stream.ts match their pre-mutation hashes).
+
+### Coverage Summary
+
+44 cases across 4 suites, 44 PASS, 0 FAIL (up from 40 with 4 round-2 drift failures). New coverage: shield lifecycle (create/restart/snapshot, single-consumption absorb, flying-only collect, recharge), SPEED_START round-2 pin, breather-only shield dressing with 12-row cooldown verified through generated-row index mapping, one-pickup-per-breather-row XOR, rowsSinceShield/rowsSinceBoost increment-site and reset semantics, probabilistic coin dressing fraction band with exact per-dressed-row rules retained, GAP_MIN clamp absorption of the 10.8-unit slow-start gap, 6-kind isHostile classification, rowsSinceShield in reset scalars. Integrations: determinism, passability, first-hazard, two-block, spacing bounds, pool bound 36, despawn, reset, record removal, collision (7) and score (7) suites all re-run green with the round-2 production changes in place. Invariants exercised: speed <= SPEED_MAX and closed-form ramp with SPEED_START 18, distance closed form vs both step sizes, activeCount + free.length = POOL_CAPACITY, live <= 36, z <= DESPAWN_BEHIND, per-row columns <= 2, gaps within [15, 55] with clamp pin at 15, shield row cadence >= 12, dressed fraction in [0.25, 0.65], boost spacing >= 8 * GAP_MIN, score = floor(distance) + 10 * coins. One production bug reported (shield absorb re-hit, EndlessRig.tsx) and two advisories noted; no production module was modified by this phase, and this docs/tests.md section is appended only.

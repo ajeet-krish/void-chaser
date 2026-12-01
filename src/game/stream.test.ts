@@ -1,10 +1,13 @@
 // Phase 5.2 stream invariants: determinism, passability, first-hazard
 // distance, two-block discipline, spacing bounds, pool bounds, despawn and
 // reset. Phase 5.3 adds pickup dressing: coin placement, boost discipline,
-// removeRecord/findById and isHostile classification. The stream is a module
-// singleton, so every test reseeds it first and drives it with fixed dt =
-// 0.05 s steps in the order the scene rig uses: stepRunner first (which
-// grows distance), then advanceStream.
+// removeRecord/findById and isHostile classification. Playtest round 2
+// (SPEED_START 18, PICKUP_RADIUS 1.1, probabilistic 45% coin dressing and
+// breather-only shield rings) reworks the coin suite into a dressed-fraction
+// band and adds a shield-discipline suite. The stream is a module singleton,
+// so every test reseeds it first and drives it with fixed dt = 0.05 s steps
+// in the order the scene rig uses: stepRunner first (which grows distance),
+// then advanceStream.
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   STREAM_TUNING,
@@ -16,7 +19,7 @@ import {
   removeRecord,
   resetStream,
 } from "./stream";
-import { createRunner, stepRunner } from "./runner";
+import { createRunner, stepRunner, RUNNER_TUNING } from "./runner";
 import type { ObstacleRecord, Runner, SteerIntent, StreamState } from "./types";
 
 const DT = 0.05;
@@ -68,6 +71,8 @@ function streamScalars(): Record<string, number | boolean> {
     previousRowBlockedTwo: s.previousRowBlockedTwo,
     // Phase 5.3: boost cooldown counter must also restart at 0 on reset.
     rowsSinceBoost: s.rowsSinceBoost,
+    // Playtest round 2: the shield cooldown counter mirrors the boost one.
+    rowsSinceShield: s.rowsSinceShield,
   };
 }
 
@@ -229,6 +234,14 @@ describe("stream spacing", () => {
     expect(rows.length).toBeGreaterThan(100);
     expect(rows[0]).toBe(STREAM_TUNING.FIRST_HAZARD_DISTANCE);
 
+    // Playtest round 2: the ramp starts at SPEED_START = 18, so the raw
+    // first-row gap 18 * 0.6 = 10.8 sits below GAP_MIN. rowGapAt must clamp
+    // it, which the exact-GAP_MIN observation below proves.
+    expect(
+      RUNNER_TUNING.SPEED_START * STREAM_TUNING.ROW_INTERVAL_S,
+      "slow start must need the GAP_MIN clamp",
+    ).toBeLessThan(STREAM_TUNING.GAP_MIN);
+
     const deltas: number[] = [];
     for (let i = 1; i < rows.length; i++) deltas.push(rows[i] - rows[i - 1]);
 
@@ -245,6 +258,14 @@ describe("stream spacing", () => {
       }
     }
     expect(gapViolations).toEqual([]);
+
+    // The GAP_MIN clamp is actually exercised: with the slow SPEED_START
+    // start the earliest real gaps pin exactly at GAP_MIN (observed 4 such
+    // gaps with seed 12345) instead of the pre-round-2 ~15.9 unclamped.
+    const realGaps = deltas.slice(1);
+    expect(Math.min(...realGaps), "slow-start gaps must clamp at GAP_MIN").toBe(
+      STREAM_TUNING.GAP_MIN,
+    );
 
     // Arrival-speed prediction: rows generated while the runner was still
     // before distance 100 (spawnDistance < 100 + HORIZON) sit tighter than
@@ -384,14 +405,17 @@ describe("stream reset", () => {
 // record removal helpers and hostile classification.
 
 /** Mirrors the private COIN_LEAD_FIRST = 12 in stream.ts: hostile rows at or
- *  beyond FIRST_HAZARD_DISTANCE + 12 = 52 are dressed with 3 coins at
- *  row - 12, row - 8 and row - 4. */
+ *  beyond FIRST_HAZARD_DISTANCE + 12 = 52 are the only rows eligible for a
+ *  coin line. Coins lead their row by 12/8/4, so the earliest possible coin
+ *  sits at 40; with seed 12345 the first dressed row is 100, so the observed
+ *  minimum coin spawnDistance is 88. */
 const FIRST_DRESSED_ROW = STREAM_TUNING.FIRST_HAZARD_DISTANCE + 12; // 52
-/** Pickup radius for coin and boost, mirrored from stream.ts PICKUP_RADIUS. */
-const PICKUP_RADIUS = 1.4;
+/** Pickup radius for coin, boost and shield, mirrored from stream.ts
+ *  PICKUP_RADIUS (playtest round 2: 1.4 -> 1.1). */
+const PICKUP_RADIUS = 1.1;
 
 describe("stream coin dressing", () => {
-  it("coins lead their dressed row in the free column with radius 1.4, spin 0 and y 0", () => {
+  it("dresses a 45% fraction of eligible rows; dressed coins keep radius 1.1 and the free-column lead rule exactly", () => {
     resetStream(SCRIPT_SEED);
     const s = getStream();
     const r = createRunner();
@@ -412,14 +436,21 @@ describe("stream coin dressing", () => {
             coinIds.add(o.id);
             coinCount++;
             if (o.spawnDistance < minCoinSpawn) minCoinSpawn = o.spawnDistance;
-            // Verified bound: coins dress rows >= 52 and lead them by 12/8/4,
-            // so a coin sits at row - 12 + i * 4 >= 40 = FIRST_HAZARD_DISTANCE.
-            // (It is NOT >= 52: the earliest coin of the first dressed row
-            // (~55.85 with seed 12345) sits near 43.85, below 52. The 52
-            // threshold keys the row, not the coin.)
+            // Structural floor: coins dress rows >= 52 and lead them by
+            // 12/8/4, so a coin sits at row - 12 + i * 4 >= 40.
             if (o.spawnDistance < STREAM_TUNING.FIRST_HAZARD_DISTANCE) {
               fieldViolations.push(
                 `coin ${o.id} spawnDistance ${o.spawnDistance} < FIRST_HAZARD_DISTANCE`,
+              );
+            }
+            // Playtest round 2 (c): no coin line starts before the dressing
+            // gate FIRST_HAZARD_DISTANCE + 12. Structurally the gate keys the
+            // parent row (asserted by the reverse rule below); the coin floor
+            // itself is seed-pinned here (seed 12345: first dressed row 100,
+            // earliest coin 88 >= 52).
+            if (o.spawnDistance < FIRST_DRESSED_ROW) {
+              fieldViolations.push(
+                `coin ${o.id} spawnDistance ${o.spawnDistance} < ${FIRST_DRESSED_ROW}`,
               );
             }
             if (!STREAM_TUNING.COL_X.includes(o.x)) {
@@ -450,15 +481,17 @@ describe("stream coin dressing", () => {
     }
 
     expect(fieldViolations).toEqual([]);
+    // Playtest round 2 tuning pins (the band below is driven by the chance).
+    expect(STREAM_TUNING.COIN_DRESS_CHANCE).toBe(0.45);
     expect(coinCount, "run must dress many rows").toBeGreaterThan(500);
     expect(coinCols.size).toBeGreaterThan(100);
-    expect(minCoinSpawn).toBeGreaterThanOrEqual(STREAM_TUNING.FIRST_HAZARD_DISTANCE);
+    expect(minCoinSpawn).toBeGreaterThanOrEqual(FIRST_DRESSED_ROW);
 
     // Each coin group (one spawnDistance) sits in exactly one column and
-    // never lands on a hostile row distance: coins lead their row, so the
-    // two distance sets are disjoint. This is also why the Phase 5.2
-    // passability test (<= 2 columns per spawnDistance group) still holds
-    // with coins present.
+    // never lands on a hostile row distance: coins lead their row by 12/8/4
+    // while rows sit at least GAP_MIN = 15 apart, so the two distance sets
+    // are disjoint. This is also why the Phase 5.2 passability test
+    // (<= 2 columns per spawnDistance group) still holds with coins present.
     for (const [csd, xs] of coinCols) {
       expect(
         xs.size,
@@ -470,15 +503,20 @@ describe("stream coin dressing", () => {
       ).toBe(false);
     }
 
-    // Forward rule: every hostile row at or beyond 52 is dressed with all
-    // three coins, and every one of those coins sits in a column that row
-    // does NOT occupy, i.e. the free column. Collecting the coins never
-    // requires flying through a hostile of the same row.
+    // Presence is probabilistic since playtest round 2 (COIN_DRESS_CHANCE =
+    // 0.45 rolls after the distance gate). Over 10,000 ticks with seed 12345:
+    // 724 eligible rows, 307 dressed = 0.4240 (band [0.25, 0.65] around the
+    // 0.45 chance; binomial 1-sigma at n=724 is 0.019). For every row that
+    // DID dress, the exact forward rule still holds: all three coins at
+    // row - 12 / - 8 / - 4, one column, never the column the row blocks.
     const colViolations: string[] = [];
     const missingCoins: string[] = [];
+    let eligibleRows = 0;
     let dressedRows = 0;
     for (const rowD of hostileRows) {
       if (rowD < FIRST_DRESSED_ROW) continue;
+      eligibleRows++;
+      if (!coinCols.has(rowD - 12)) continue; // undressed by the 45% roll
       dressedRows++;
       const rowHostile = hostileCols.get(rowD);
       expect(rowHostile, `row ${rowD} must have hostile records`).toBeDefined();
@@ -505,10 +543,18 @@ describe("stream coin dressing", () => {
     }
     expect(missingCoins).toEqual([]);
     expect(colViolations).toEqual([]);
-    expect(dressedRows, "dressing rule must be exercised").toBeGreaterThan(100);
+
+    // Dressed-fraction band: SOME but not ALL eligible rows dress.
+    expect(eligibleRows, "run must expose 500+ eligible rows").toBeGreaterThanOrEqual(500);
+    expect(dressedRows, "some eligible rows must dress").toBeGreaterThan(100);
+    expect(eligibleRows - dressedRows, "some eligible rows must stay undressed").toBeGreaterThan(0);
+    const dressedFraction = dressedRows / eligibleRows;
+    expect(dressedFraction, `dressed fraction ${dressedFraction}`).toBeGreaterThanOrEqual(0.25);
+    expect(dressedFraction, `dressed fraction ${dressedFraction}`).toBeLessThanOrEqual(0.65);
 
     // Reverse rule: no orphan coins. Every observed coin distance must be
-    // one of the three lead positions of some dressed hostile row (>= 52).
+    // one of the three lead positions of some hostile row >= 52, i.e. no
+    // coin line ever stems from a row before FIRST_HAZARD_DISTANCE + 12.
     const dressedRowSet = [...hostileRows].filter((d) => d >= FIRST_DRESSED_ROW);
     const orphanCoins: number[] = [];
     for (const csd of coinCols.keys()) {
@@ -585,7 +631,8 @@ describe("stream boost discipline", () => {
 
     // Steady supply: once the cooldown saturates (well before distance 3000),
     // every complete 3000-unit bucket late in the run holds at least one
-    // boost. With seed 12345 over 5000 ticks the buckets are 4, 4, 2.
+    // boost. With seed 12345 over 5000 ticks (playtest round 2 RNG stream)
+    // the buckets are 2, 4, 2.
     const bucketSize = 3000;
     const lateBuckets: number[] = [];
     for (let k = 1; (k + 1) * bucketSize <= r.distance; k++) {
@@ -598,6 +645,133 @@ describe("stream boost discipline", () => {
     }
     expect(lateBuckets.length, "run must span at least 3 complete late buckets").toBeGreaterThanOrEqual(3);
     expect(r.distance).toBeGreaterThan(12000);
+  });
+});
+
+// Playtest round 2: shield rings. Shields dress breather rows only, need
+// SHIELD_COOLDOWN_ROWS = 12 generated rows since the previous shield, and are
+// XOR-gated with boosts so one breather row carries at most one pickup.
+
+describe("stream shield discipline", () => {
+  it("shields dress breather rows only, keep the 12-row cooldown, and never share a row with another pickup", () => {
+    resetStream(SCRIPT_SEED);
+    const s = getStream();
+    const r = createRunner();
+
+    const hostileRows = new Set<number>();
+    const rowOrder: number[] = []; // generated row distances in order
+    const shieldIds = new Set<number>();
+    const boostIds = new Set<number>();
+    const pickupSeen = new Set<number>();
+    const shieldSpawns: number[] = [];
+    const boostSpawns: number[] = [];
+    const pickupsByRow = new Map<number, string[]>();
+    const fieldViolations: string[] = [];
+
+    for (let i = 0; i < 15000; i++) {
+      stepRunner(r, DT, IDLE);
+      const before = s.nextRowDistance;
+      advanceStream(s, r);
+      // After the first tick at most one row is generated per tick (each gap
+      // >= GAP_MIN = 15 exceeds one tick of travel), so `before` is the row
+      // distance generated this tick. The first tick fills the horizon
+      // atomically; its intermediate rows all sit before any pickup cooldown
+      // can expire (first possible shield row index 11), so captured-row
+      // indices are exact for every shield and boost below.
+      if (s.nextRowDistance !== before) rowOrder.push(before);
+      for (const o of liveRecords(s)) {
+        if (isHostile(o.kind)) hostileRows.add(o.spawnDistance);
+        if (o.kind === "shield" && !shieldIds.has(o.id)) {
+          shieldIds.add(o.id);
+          shieldSpawns.push(o.spawnDistance);
+          if (o.radius !== PICKUP_RADIUS) {
+            fieldViolations.push(`shield ${o.id} radius ${o.radius} != ${PICKUP_RADIUS}`);
+          }
+          if (o.x !== 0 || o.y !== 0) {
+            fieldViolations.push(`shield ${o.id} at (${o.x}, ${o.y}) != (0, 0)`);
+          }
+          if (o.spin !== 0) fieldViolations.push(`shield ${o.id} spin ${o.spin} != 0`);
+          if (o.spawnDistance < STREAM_TUNING.FIRST_HAZARD_DISTANCE) {
+            fieldViolations.push(`shield ${o.id} spawnDistance ${o.spawnDistance} < 40`);
+          }
+        }
+        if (o.kind === "boost" && !boostIds.has(o.id)) {
+          boostIds.add(o.id);
+          boostSpawns.push(o.spawnDistance);
+        }
+        if (o.kind === "shield" || o.kind === "boost") {
+          if (!pickupSeen.has(o.id)) {
+            pickupSeen.add(o.id);
+            const kinds = pickupsByRow.get(o.spawnDistance) ?? [];
+            kinds.push(o.kind);
+            pickupsByRow.set(o.spawnDistance, kinds);
+          }
+        }
+      }
+    }
+
+    expect(fieldViolations).toEqual([]);
+    // Playtest round 2 tuning pins backing the cadence assertions below.
+    expect(STREAM_TUNING.SHIELD_COOLDOWN_ROWS).toBe(12);
+    expect(STREAM_TUNING.SHIELD_PLACEMENT_CHANCE).toBe(0.25);
+    expect(shieldSpawns.length, "shield rings must actually appear").toBeGreaterThanOrEqual(10);
+    expect(boostSpawns.length, "the run must also place boosts").toBeGreaterThanOrEqual(10);
+    expect(r.distance).toBeGreaterThan(30000);
+
+    // Breather rule: a shield row never carries a hostile record.
+    for (const d of shieldSpawns) {
+      expect(hostileRows.has(d), `shield row ${d} also carries a hostile record`).toBe(false);
+    }
+
+    // Cooldown rule: map each shield to its generated-row index. Placement
+    // requires rowsSinceShield >= 12, i.e. at least 12 generated rows since
+    // the previous shield, so consecutive shield indices differ by >= 12 and
+    // their distance gap spans >= 12 clamped gaps (>= 12 * GAP_MIN).
+    const rowIndex = new Map<number, number>();
+    rowOrder.forEach((d, i) => rowIndex.set(d, i));
+    const shieldIdx = shieldSpawns.map((d) => rowIndex.get(d));
+    expect(
+      shieldIdx.every((v) => v !== undefined),
+      "every shield must sit on a captured generated row",
+    ).toBe(true);
+    const idxs = shieldIdx as number[];
+    const rowGaps: number[] = [];
+    const distGaps: number[] = [];
+    for (let i = 1; i < idxs.length; i++) rowGaps.push(idxs[i] - idxs[i - 1]);
+    for (let i = 1; i < shieldSpawns.length; i++) {
+      distGaps.push(shieldSpawns[i] - shieldSpawns[i - 1]);
+    }
+    expect(
+      Math.min(...rowGaps),
+      "shields must never sit within SHIELD_COOLDOWN_ROWS of each other",
+    ).toBeGreaterThanOrEqual(STREAM_TUNING.SHIELD_COOLDOWN_ROWS);
+    expect(Math.min(...distGaps), "shield distance floor").toBeGreaterThanOrEqual(
+      STREAM_TUNING.SHIELD_COOLDOWN_ROWS * STREAM_TUNING.GAP_MIN,
+    );
+
+    // One pickup per breather row: the boost/shield XOR gate means no row
+    // ever carries two pickup records (a boost and a shield together would
+    // show up as a 2-entry group here).
+    const multiPickup = [...pickupsByRow.entries()].filter(([, kinds]) => kinds.length > 1);
+    expect(multiPickup, "at most one pickup (boost or shield) per breather row").toEqual([]);
+    // And every pickup row is a breather by construction.
+    for (const d of pickupsByRow.keys()) {
+      expect(hostileRows.has(d), `pickup row ${d} carries a hostile record`).toBe(false);
+    }
+
+    // Counter cadence: rowsSinceShield and rowsSinceBoost both increment
+    // once per generated row and reset to 0 on their own placement, so each
+    // equals the number of captured rows generated after the last placement
+    // of that kind (both kinds appear, both last placements sit after the
+    // atomic first fill).
+    expect(shieldSpawns.length).toBeGreaterThanOrEqual(5);
+    expect(boostSpawns.length).toBeGreaterThanOrEqual(5);
+    const lastShieldIdx = idxs[idxs.length - 1];
+    const boostIdx = boostSpawns.map((d) => rowIndex.get(d));
+    expect(boostIdx.every((v) => v !== undefined)).toBe(true);
+    const lastBoostIdx = boostIdx[boostIdx.length - 1] as number;
+    expect(s.rowsSinceShield).toBe(rowOrder.length - 1 - lastShieldIdx);
+    expect(s.rowsSinceBoost).toBe(rowOrder.length - 1 - lastBoostIdx);
   });
 });
 
@@ -659,15 +833,16 @@ describe("stream record removal", () => {
 });
 
 describe("stream hostile classification", () => {
-  it("isHostile is true for asteroid/satellite/debris and false for coin/boost", () => {
+  it("isHostile is true for asteroid/satellite/debris and false for coin/boost/shield (all 6 kinds)", () => {
     const table: { kind: Parameters<typeof isHostile>[0]; hostile: boolean }[] = [
       { kind: "asteroid", hostile: true },
       { kind: "satellite", hostile: true },
       { kind: "debris", hostile: true },
       { kind: "coin", hostile: false },
       { kind: "boost", hostile: false },
+      { kind: "shield", hostile: false },
     ];
-    expect(table.length).toBe(5);
+    expect(table.length).toBe(6);
     for (const { kind, hostile } of table) {
       expect(isHostile(kind), `isHostile(${kind})`).toBe(hostile);
     }

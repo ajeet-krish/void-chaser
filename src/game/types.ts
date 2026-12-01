@@ -161,6 +161,8 @@ export interface RunnerSnapshot {
   score: number;
   bestScore: number;
   boostRemainingS: number;
+  /** True while a shield charge is held; every run starts with one, a hostile hit consumes it instead of crashing, and a shield pickup recharges it. */
+  shield: boolean;
   /** Visual bank angle in radians, roll derived from lateral velocity. */
   bank: number;
 }
@@ -187,15 +189,18 @@ export interface Runner {
   score: number;
   bestScore: number;
   boostRemainingS: number;
+  /** True while a shield charge is held. Every run starts with one, a hostile
+   *  hit consumes it instead of crashing, and a shield pickup recharges it. */
+  shield: boolean;
   bank: number;
 }
 // Obstacle and stream contract (Phase 5.2)
 
 /** Obstacle and collectible kinds. Asteroid, satellite and debris are hostile
- *  and end the run on contact; coin and boost are collectibles and never end
- *  the run. This hostile/collectible split is asserted by a helper in
- *  src/game/stream.ts. */
-export type ObstacleKind = "asteroid" | "satellite" | "debris" | "coin" | "boost";
+ *  and end the run on contact; coin, boost and shield are collectibles and
+ *  never end the run. This hostile/collectible split is asserted by a helper
+ *  in src/game/stream.ts. */
+export type ObstacleKind = "asteroid" | "satellite" | "debris" | "coin" | "boost" | "shield";
 
 /** One pooled obstacle instance in ship-relative corridor coordinates. */
 export interface ObstacleRecord {
@@ -227,9 +232,9 @@ export interface HitEvent {
 }
 
 /** Collectible kinds: never end the run. For collectibles,
- *  ObstacleRecord.radius carries the pickup radius (coin and boost use 1.4,
- *  which doubles as the generous pickup reach). */
-export type CollectKind = "coin" | "boost";
+ *  ObstacleRecord.radius carries the pickup radius (collectibles use 1.1,
+ *  which doubles as the pickup reach). */
+export type CollectKind = "coin" | "boost" | "shield";
 
 /** Kinds that end the run on contact. */
 export type HostileKind = "asteroid" | "satellite" | "debris";
@@ -264,6 +269,10 @@ export interface StreamState {
   /** Rows generated since the last boost cell was placed. Drives the rule
    *  that boosts never appear on consecutive dressing opportunities. */
   rowsSinceBoost: number;
+  /** Rows generated since the last shield ring was placed. Mirrors
+   *  rowsSinceBoost: shields never appear on consecutive dressing
+   *  opportunities and need a longer cooldown. */
+  rowsSinceShield: number;
 }
 
 /** Ship and obstacle motion for a single simulation frame. */

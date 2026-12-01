@@ -1,7 +1,12 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { TEXTURE_MANIFEST } from "../game/system";
 import { loadDiscoveries } from "../game/store";
 import FlightDirector from "./FlightDirector";
@@ -89,6 +94,118 @@ const APP_STYLE = `
 .sf-console-credits-license {
   color: #8fa0be;
 }
+.sf-console-btn:hover,
+.sf-rules-close:hover {
+  border-color: rgba(139, 233, 253, 0.6);
+  color: #8be9fd;
+}
+.sf-rules-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 6, 15, 0.72);
+}
+.sf-rules-dialog {
+  position: relative;
+  width: calc(100% - 48px);
+  max-width: 460px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  padding: 24px;
+  background: #0d1320;
+  border: 1px solid rgba(98, 114, 164, 0.4);
+  border-radius: 6px;
+  font-family: var(--font-mono);
+}
+.sf-rules-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sf-rules-title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #8fa0be;
+}
+.sf-rules-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 16px;
+  background: transparent;
+  border: 1px solid rgba(98, 114, 164, 0.4);
+  color: #8fa0be;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 160ms ease, color 160ms ease;
+}
+.sf-rules-section {
+  margin-top: 20px;
+}
+.sf-rules-section-title {
+  margin: 0 0 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8be9fd;
+}
+.sf-rules-controls {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.sf-rules-key {
+  color: #8fa0be;
+}
+.sf-rules-val {
+  color: #8be9fd;
+}
+.sf-rules-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sf-rules-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(98, 114, 164, 0.2);
+}
+.sf-rules-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin-right: 10px;
+  vertical-align: middle;
+}
+.sf-rules-desc {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: #f4f7ff;
+}
 `;
 
 function formatKm(value: number): string {
@@ -98,6 +215,46 @@ function formatKm(value: number): string {
 
 export default function StarfarerApp() {
   const [consoleOpen, setConsoleOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const rulesToggleRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  const closeRules = (): void => {
+    setRulesOpen(false);
+    rulesToggleRef.current?.focus();
+  };
+
+  const handleDialogKeyDown = (
+    event: ReactKeyboardEvent<HTMLDivElement>,
+  ): void => {
+    event.stopPropagation();
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeRules();
+      return;
+    }
+    if (event.key === "Tab") {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const focusables = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button, [href], [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => !element.hasAttribute("disabled"));
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      const outside = active === null || !dialog.contains(active);
+      if (event.shiftKey && (outside || active === first)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (outside || active === last)) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+  };
 
   useEffect(() => {
     loadDiscoveries();
@@ -114,9 +271,6 @@ export default function StarfarerApp() {
           </p>
         </div>
         <div className="sf-chips">
-          <span className="sf-chip sf-chip-constant">
-            <span className="sf-chip-value">PHYSICS RK4 WASM</span>
-          </span>
           <button
             type="button"
             className="sf-console-btn"
@@ -124,6 +278,15 @@ export default function StarfarerApp() {
             onClick={(): void => setConsoleOpen((open) => !open)}
           >
             Console
+          </button>
+          <button
+            type="button"
+            className="sf-console-btn"
+            aria-expanded={rulesOpen}
+            ref={rulesToggleRef}
+            onClick={(): void => setRulesOpen((open) => !open)}
+          >
+            Rules
           </button>
         </div>
       </header>
@@ -181,6 +344,122 @@ export default function StarfarerApp() {
           </aside>
         ) : null}
       </div>
+
+      {rulesOpen ? (
+        <div
+          className="sf-rules-overlay"
+          onClick={closeRules}
+        >
+          <div
+            className="sf-rules-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Rules"
+            ref={dialogRef}
+            onClick={(event): void => event.stopPropagation()}
+            onKeyDown={handleDialogKeyDown}
+          >
+            <div className="sf-rules-head">
+              <h2 className="sf-rules-title">Rules</h2>
+              <button
+                type="button"
+                className="sf-rules-close"
+                autoFocus
+                onClick={closeRules}
+              >
+                Close
+              </button>
+            </div>
+
+            <section className="sf-rules-section" aria-label="Controls">
+              <h3 className="sf-rules-section-title">Controls</h3>
+              <ul className="sf-rules-controls">
+                <li>
+                  <span className="sf-rules-key">WASD or arrows:</span>{" "}
+                  <span className="sf-rules-val">steer</span>
+                </li>
+                <li>
+                  <span className="sf-rules-key">Space:</span>{" "}
+                  <span className="sf-rules-val">launch</span>
+                </li>
+                <li>
+                  <span className="sf-rules-key">R:</span>{" "}
+                  <span className="sf-rules-val">restart</span>
+                </li>
+              </ul>
+            </section>
+
+            <section className="sf-rules-section" aria-label="Legend">
+              <h3 className="sf-rules-section-title">Legend</h3>
+              <ul className="sf-rules-legend">
+                <li className="sf-rules-row">
+                  <span className="sf-rules-swatch" aria-hidden="true">
+                    <span
+                      style={{
+                        width: 12,
+                        height: 12,
+                        background: "#4DA6FF",
+                        transform: "rotate(45deg)",
+                        boxShadow: "0 0 6px rgba(77, 166, 255, 0.7)",
+                      }}
+                    />
+                  </span>
+                  <span className="sf-rules-desc">Coin: worth 10 score.</span>
+                </li>
+                <li className="sf-rules-row">
+                  <span className="sf-rules-swatch" aria-hidden="true">
+                    <span
+                      style={{
+                        width: 13,
+                        height: 13,
+                        background: "#4DFF88",
+                        border: "1px solid rgba(255, 255, 255, 0.35)",
+                        boxShadow: "0 0 6px rgba(77, 255, 136, 0.6)",
+                      }}
+                    />
+                  </span>
+                  <span className="sf-rules-desc">
+                    Boost: 1.6x speed for 4 seconds.
+                  </span>
+                </li>
+                <li className="sf-rules-row">
+                  <span className="sf-rules-swatch" aria-hidden="true">
+                    <span
+                      style={{
+                        width: 14,
+                        height: 14,
+                        borderRadius: "50%",
+                        background: "transparent",
+                        border: "3px solid #BFE8FF",
+                        boxShadow: "0 0 6px rgba(191, 232, 255, 0.7)",
+                      }}
+                    />
+                  </span>
+                  <span className="sf-rules-desc">
+                    Shield: absorbs your next crash. You always start with
+                    one.
+                  </span>
+                </li>
+                <li className="sf-rules-row">
+                  <span className="sf-rules-swatch" aria-hidden="true">
+                    <span
+                      style={{
+                        width: 14,
+                        height: 14,
+                        borderRadius: "50%",
+                        background: "#9AA1AC",
+                      }}
+                    />
+                  </span>
+                  <span className="sf-rules-desc">
+                    Rocks, satellites and debris: fatal without a shield.
+                  </span>
+                </li>
+              </ul>
+            </section>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

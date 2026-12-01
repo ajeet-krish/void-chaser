@@ -141,6 +141,33 @@ const STYLES = `
   color: var(--hud-gold);
   font-variant-numeric: tabular-nums;
 }
+.hud-shield {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.hud-shield-swatch {
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border: 2px solid rgba(138, 144, 166, 0.4);
+  border-radius: 50%;
+  background: transparent;
+}
+.hud-shield.is-live .hud-shield-swatch {
+  border-color: #BFE8FF;
+  box-shadow: 0 0 8px rgba(191, 232, 255, 0.7);
+}
+.hud-shield-label {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #8A90A6;
+}
+.hud-shield.is-live .hud-shield-label {
+  color: #BFE8FF;
+}
 .hud-ladder {
   position: absolute;
   right: 20px;
@@ -345,7 +372,7 @@ function pipClass(index: number, filled: number): string {
   return "hud-pip";
 }
 
-function CoinRack({ coins }: { coins: number }) {
+function CoinRack({ coins, shield }: { coins: number; shield: boolean }) {
   const count = whole(coins);
   const filled = count % PIP_COUNT;
   return (
@@ -359,6 +386,16 @@ function CoinRack({ coins }: { coins: number }) {
         </div>
         <div className={`hud-coins-count ${chakra.className}`}>{count}</div>
       </div>
+      <ShieldIndicator shield={shield} />
+    </div>
+  );
+}
+
+function ShieldIndicator({ shield }: { shield: boolean }) {
+  return (
+    <div className={`hud-shield${shield ? " is-live" : ""}`}>
+      <span className="hud-shield-swatch" aria-hidden="true" />
+      <span className="hud-shield-label">SHIELD</span>
     </div>
   );
 }
@@ -376,7 +413,7 @@ function SpeedLadder({ speed }: { speed: number }) {
           );
         })}
       </div>
-      <div className="hud-speed">{`${whole(speed)} u/s`}</div>
+      <div className="hud-speed">{whole(speed)}</div>
     </div>
   );
 }
@@ -435,7 +472,7 @@ export default function HUD() {
         <div className={`hud-best-value ${chakra.className}`}>{groupThin(live.bestScore)}</div>
       </div>
 
-      <CoinRack coins={live.coins} />
+      <CoinRack coins={live.coins} shield={live.shield} />
       <SpeedLadder speed={live.speed} />
 
       {live.state === "ready" && (
@@ -461,7 +498,7 @@ export default function HUD() {
           <div className="hud-stats">
             <div className="hud-stat">{`${distanceKm} km`}</div>
             <div className="hud-stat">{`${whole(live.coins)} coins`}</div>
-            <div className="hud-stat">{`${whole(live.speed)} u/s`}</div>
+            <div className="hud-stat">{whole(live.speed)}</div>
           </div>
           <button type="button" className={`hud-cta ${chakra.className}`} onClick={relaunch}>
             Fly again

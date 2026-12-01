@@ -1,8 +1,8 @@
 import type { ObstacleRecord, HitEvent, FrameMotion } from "./types";
 
 /**
- * Ship hull approximated by two spheres. The ship renders at scale 0.75, so
- * the visual hull is about 6.7 units long, while these collision spheres span
+ * Ship hull approximated by two spheres. The ship renders at scale 1.0, so
+ * the visual hull is about 8.9 units long, while these collision spheres span
  * about 3.8 units. The hitbox is intentionally smaller than the visual hull
  * (a forgiving hitbox, deliberate) so near misses read as survivors. z is the
  * offset from the ship group origin, which sits at z = 0 with the nose toward
