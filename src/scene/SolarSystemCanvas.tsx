@@ -2,14 +2,16 @@
 import { useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, Stars } from "@react-three/drei";
-import { EffectComposer, Bloom, ToneMapping } from "@react-three/postprocessing";
-import { ToneMappingMode } from "postprocessing";
+import { EffectComposer, Bloom, ToneMapping, Vignette } from "@react-three/postprocessing";
+import { ToneMappingMode, type VignetteEffect } from "postprocessing";
 import * as THREE from "three";
 import { BODIES } from "../game/system";
 import { gameStore, tickGame, useGame } from "../game/store";
+import { mainRunner, RUNNER_TUNING } from "../game/runner";
 import Planet from "./Planet";
 import EndlessRig from "./EndlessRig";
 import ObstacleStream from "./ObstacleStream";
+import DustStreaks from "./DustStreaks";
 import SpaceObjects from "./SpaceObjects";
 import { TextureManager } from "../lib/textures";
 import {
@@ -90,6 +92,32 @@ function Clock() {
   return null;
 }
 
+function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(Math.max(value, 0), 1);
+}
+
+function SpeedVignette() {
+  const effectRef = useRef<VignetteEffect | null>(null);
+
+  useFrame(() => {
+    const effect = effectRef.current;
+    if (!effect) return;
+    const runner = mainRunner();
+    const effSpeed =
+      runner.speed *
+      (runner.boostRemainingS > 0 ? RUNNER_TUNING.BOOST_FACTOR : 1);
+    const s01 = clamp01(effSpeed / RUNNER_TUNING.SPEED_MAX);
+    // Darkness tracks speed: subtle at cruise, heavy at cap and during boost.
+    const darkness = 0.3 + 0.25 * s01;
+    if (Math.abs(darkness - effect.darkness) > 0.005) {
+      effect.darkness = darkness;
+    }
+  });
+
+  return <Vignette ref={effectRef} eskil={false} offset={0.18} darkness={0.30} />;
+}
+
 function SceneGraph({ onSelectObject }: { onSelectObject?: (label: string) => void }) {
   const snapshot = useGame();
   const { camera } = useThree();
@@ -157,6 +185,7 @@ export default function SolarSystemCanvas({
       <Clock />
       <EndlessRig />
       <ObstacleStream />
+      <DustStreaks />
       <SceneGraph onSelectObject={onSelectObject} />
       <SpaceObjects onSelectObject={onSelectObject} />
       <OrbitControls
@@ -170,6 +199,7 @@ export default function SolarSystemCanvas({
       <EffectComposer multisampling={0} enableNormalPass={false}>
         <Bloom intensity={0.85} luminanceThreshold={0.55} luminanceSmoothing={0.3} mipmapBlur />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+        <SpeedVignette />
       </EffectComposer>
     </Canvas>
   );

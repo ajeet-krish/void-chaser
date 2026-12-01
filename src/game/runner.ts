@@ -66,6 +66,17 @@ export function createRunner(): Runner {
   };
 }
 
+let sharedRunner: Runner | null = null;
+
+/** Process-wide runner instance. The scene rig and read-only consumers share
+ *  this one object; there is exactly one active run at a time. */
+export function mainRunner(): Runner {
+  if (sharedRunner === null) {
+    sharedRunner = createRunner();
+  }
+  return sharedRunner;
+}
+
 /** Advances the run by dtS seconds under the discrete steer intent. Invalid
  *  dt and crashed runs return without any state change. The first valid step
  *  starts the run automatically. Mutates r in place and allocates nothing. */

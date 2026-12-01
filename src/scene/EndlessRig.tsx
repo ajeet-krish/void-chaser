@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import ShipModel from "./Ship";
-import { createRunner, stepRunner, restart, crash, collectCoin, applyBoost, RUNNER_TUNING } from "../game/runner";
+import { mainRunner, stepRunner, restart, crash, collectCoin, applyBoost, RUNNER_TUNING } from "../game/runner";
 import { getStream, advanceStream, resetStream, activeObstacles, isHostile, findById, removeRecord } from "../game/stream";
 import { sweepFrame } from "../game/collision";
 import { loadBest, saveBest } from "../game/score";
@@ -21,6 +21,9 @@ const CAM_HEIGHT = 2.6;
 const CAM_BEHIND = 8;
 const PITCH_COEFF = 0.015;
 const PITCH_MAX = 0.25;
+const SHAKE_AMP = 0.42;
+const TRAUMA_DECAY = 0.9;
+const AMBIENT_SHAKE = 0.15;
 
 const camTarget = new THREE.Vector3();
 const camPosTarget = new THREE.Vector3();
@@ -70,28 +73,26 @@ function axis(neg: boolean, pos: boolean): -1 | 0 | 1 {
 }
 
 function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 0;
   if (value < 0) return 0;
   if (value > 1) return 1;
   return value;
 }
 
 export default function EndlessRig() {
-  const runnerRef = useRef<Runner | null>(null);
   const lastFovRef = useRef<number | null>(null);
   const keys = useRef<Record<string, boolean>>({});
   const lastStateRef = useRef<RunState | null>(null);
   const lastStateForResetRef = useRef<RunState>("ready");
   const seedCounterRef = useRef(0);
+  const traumaRef = useRef(0);
+  const shakeTimeRef = useRef(0);
   const [engineOn, setEngineOn] = useState(false);
   const groupRef = useRef<THREE.Group>(null);
   const { camera, controls } = useThree();
 
   const getRunner = (): Runner => {
-    if (!runnerRef.current) {
-      runnerRef.current = createRunner();
-      runnerRef.current.bestScore = loadBest();
-    }
-    return runnerRef.current;
+    return mainRunner();
   };
 
   useEffect(() => {
@@ -136,6 +137,11 @@ export default function EndlessRig() {
     };
   }, []);
 
+  useEffect(() => {
+    // loadBest is monotonic, so a StrictMode double-mount re-hydration is harmless.
+    mainRunner().bestScore = loadBest();
+  }, []);
+
   useFrame((_, delta) => {
     const dt = Number.isFinite(delta) && delta > 0 ? Math.min(delta, 0.1) : 0;
     const runner = getRunner();
@@ -161,6 +167,9 @@ export default function EndlessRig() {
 
       if (runner.state !== lastStateRef.current) {
         lastStateRef.current = runner.state;
+        if (runner.state === "crashed") {
+          traumaRef.current = 1;
+        }
         if (runner.state === "crashed" && runner.score > runner.bestScore) {
           runner.bestScore = runner.score;
           saveBest(runner.score);
@@ -217,6 +226,18 @@ export default function EndlessRig() {
     camPos.lerp(camPosTarget, 1 - Math.exp(-CAM_DAMP * dt));
     camera.position.copy(camPos);
     camera.lookAt(camTarget);
+    // Shake after lookAt: aim stays stable, only the camera body jitters in translation.
+    shakeTimeRef.current += dt;
+    traumaRef.current = Math.max(0, traumaRef.current - TRAUMA_DECAY * dt);
+    const effShakeSpeed = runner.boostRemainingS > 0 ? runner.speed * RUNNER_TUNING.BOOST_FACTOR : runner.speed;
+    const shakeS01 = clamp01(effShakeSpeed / RUNNER_TUNING.SPEED_MAX);
+    const shakeTrauma = Math.max(traumaRef.current, AMBIENT_SHAKE * shakeS01 * shakeS01);
+    const shakeAmp = shakeTrauma * shakeTrauma * SHAKE_AMP;
+    const shakeT = shakeTimeRef.current;
+    const shakeNX = Math.sin(shakeT * 87.96) * 0.6 + Math.sin(shakeT * 53.4) * 0.4;
+    const shakeNY = Math.sin(shakeT * 71.2 + 1.7) * 0.6 + Math.sin(shakeT * 47.1 + 0.9) * 0.4;
+    camera.position.x += shakeNX * shakeAmp;
+    camera.position.y += shakeNY * shakeAmp;
     if (controls) {
       (controls as unknown as { target: THREE.Vector3 }).target.copy(camTarget);
     }
@@ -236,11 +257,6 @@ export default function EndlessRig() {
       lastFovRef.current = fov;
     }
   });
-
-  if (!runnerRef.current) {
-    runnerRef.current = createRunner();
-    runnerRef.current.bestScore = loadBest();
-  }
 
   return (
     <group ref={groupRef} scale={0.45}>
