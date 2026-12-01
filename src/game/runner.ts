@@ -10,6 +10,7 @@
 // for the whole run instead of difficulty growing without bound.
 
 import type { Runner, RunState, SteerIntent, RunnerSnapshot } from "./types";
+import { scoreFor } from "./score";
 
 /** Single source of runner tuning. The honesty panel cites UNITS_PER_KM by
  *  name, so these field names are part of the public contract. */
@@ -69,7 +70,9 @@ export function createRunner(): Runner {
 let sharedRunner: Runner | null = null;
 
 /** Process-wide runner instance. The scene rig and read-only consumers share
- *  this one object; there is exactly one active run at a time. */
+ *  this one object; there is exactly one active run at a time. Run fields are
+ *  mutated only through runner.ts exports, and the scene rig owns bestScore
+ *  hydration and saves. */
 export function mainRunner(): Runner {
   if (sharedRunner === null) {
     sharedRunner = createRunner();
@@ -124,7 +127,7 @@ export function stepRunner(r: Runner, dtS: number, intent: SteerIntent): void {
   const bankDamp = 1 - Math.exp(-dt / tuning.BANK_TAU_S);
   r.bank += (bankTarget - r.bank) * bankDamp;
 
-  r.score = Math.floor(r.distance) + r.coins * 10;
+  r.score = scoreFor(r.distance, r.coins);
 
   if (!runIsFinite(r)) {
     restart(r);
@@ -166,7 +169,7 @@ export function collectCoin(r: Runner): void {
     return;
   }
   r.coins += 1;
-  r.score = Math.floor(r.distance) + r.coins * 10;
+  r.score = scoreFor(r.distance, r.coins);
 }
 
 /** Plain object copy for the React store. Allocation happens here only, and

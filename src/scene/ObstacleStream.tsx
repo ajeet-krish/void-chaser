@@ -117,6 +117,15 @@ export default function ObstacleStream() {
     for (let i = 0; i < s.activeCount; i++) {
       const o = list[i];
       if (!o) continue;
+      if (
+        !Number.isFinite(o.x) ||
+        !Number.isFinite(o.y) ||
+        !Number.isFinite(o.z) ||
+        !Number.isFinite(o.yaw) ||
+        !Number.isFinite(o.spin) ||
+        !Number.isFinite(o.radius)
+      )
+        continue;
       const k = KINDS.indexOf(o.kind);
       if (k < 0) continue;
       const slot = KIND_COUNTS[k];

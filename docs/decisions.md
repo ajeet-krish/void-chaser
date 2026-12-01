@@ -1,6 +1,6 @@
 # Decisions
 
-Last updated: 2026-11-25
+Last updated: 2026-12-01
 
 Append only. One entry per locked decision for Starfarer.
 
@@ -45,3 +45,10 @@ Context: codebase 843 is the deployed Launch Lab 3D app target with an existing 
 Decision: the final Starfarer build deploys to codebase 843, replacing the current build.
 Rationale: one live URL keeps the sharing story simple.
 Trade-offs: the old simulator demo is replaced at that URL and survives in version history.
+
+## D-007, 2026-12-01: Endless runner pivot
+
+Context: one week to submission and free flight across the system reads as boring travel.
+Decision: arcade kinematic forward flight replaces free flight as the only mode; the old free-flight code is retained unlinked per user decision; pickups share the obstacle pool; a single mainRunner singleton owns run state; the honesty panel is extended with endless declarations rather than rewritten.
+Rationale: the genre needs deterministic fair generation and instant restarts, the RK4 kernel fights a straight corridor, and portfolio honesty is preserved through verify_kernel plus the declarations.
+Trade-offs: real kilometer meaning is dropped for corridor units declared as UNITS_PER_KM, no mode toggle ships, and ghost, upgrade and slingshot features are cut.

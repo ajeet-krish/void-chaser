@@ -100,7 +100,13 @@ export default function EndlessRig() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (isEditableTarget(event.target)) return;
-      if (event.code === "ArrowUp" || event.code === "ArrowDown" || event.code === "Space") {
+      const onActionTarget =
+        event.target instanceof HTMLElement &&
+        (event.target.tagName === "BUTTON" || event.target.tagName === "A");
+      if (
+        !onActionTarget &&
+        (event.code === "ArrowUp" || event.code === "ArrowDown" || event.code === "Space")
+      ) {
         event.preventDefault();
       }
       if (!TRACKED_KEYS.has(event.code)) return;
@@ -175,9 +181,6 @@ export default function EndlessRig() {
 
       if (runner.state !== lastStateRef.current) {
         lastStateRef.current = runner.state;
-        if (runner.state === "crashed") {
-          traumaRef.current = 1;
-        }
         if (runner.state === "crashed" && runner.score > runner.bestScore) {
           runner.bestScore = runner.score;
           saveBest(runner.score);
@@ -203,6 +206,7 @@ export default function EndlessRig() {
           if (rec !== null) {
             if (isHostile(rec.kind)) {
               crash(runner);
+              traumaRef.current = 1;
             } else if (rec.kind === "coin") {
               collectCoin(runner);
               removeRecord(streamState, rec.id);

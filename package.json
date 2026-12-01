@@ -6,7 +6,8 @@
     "build": "next build",
     "start": "next start",
     "dev": "next dev",
-    "test": "vitest run"
+    "test": "vitest run",
+    "smoke": "node tools/mcp-smoke.mjs"
   },
   "dependencies": {
     "@react-three/drei": "10.0.0",

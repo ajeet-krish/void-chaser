@@ -441,7 +441,7 @@ export default function HUD() {
       {live.state === "ready" && (
         <div className="hud-title">
           <div className={`hud-title-name ${chakra.className}`}>STARFARER</div>
-          <div className="hud-title-sub">press any key to launch</div>
+          <div className="hud-title-sub">press space to launch</div>
           {live.bestScore > 0 && (
             <div className="hud-title-best">
               best <span className="hud-title-best-value">{groupThin(live.bestScore)}</span>

@@ -12,9 +12,9 @@ Source SHA: 79a4fc2341a33873b89771707449e555d6da8a0f
 | `npm run build` | PASS | Next.js 16.4.6, compiled, 4/4 static pages, `/api/mcp` dynamic |
 | MCP smoke: tools/list on `/api/mcp` | PASS | 8 tools returned, all 4 new tools present |
 
-Smoke test: `node mcp-smoke.mjs` POSTed `{jsonrpc:"2.0",id:1,method:"tools/list"}` to a temporary `npm run start -- -p 3123` server.
+Smoke test: `npm run smoke` runs `tools/mcp-smoke.mjs`, which spawns its own production server on port 3199 (`node node_modules/next/dist/bin/next start -p 3199`) and POSTs `{jsonrpc:"2.0",id:1,method:"tools/list"}` to it.
 
-Output: `tools/list returned 8 tools: get_manifest, get_limits, get_demo_config, verify_kernel, get_system_catalog, get_director, get_honesty, get_texture_credits` then `SMOKE PASS: all 4 required tools present` (exit 0).
+Output (current smoke contract): `npm run smoke` runs `tools/mcp-smoke.mjs`, which performs 12 checks (server reachable, `tools/list` count >= 8, required tool names present, 5 new honesty declarations, 3 retained declarations, and `verify_kernel`) and prints `SMOKE PASS (12/12)` on full pass or `SMOKE FAIL (n/12)` otherwise; exit code 0 only on a full pass.
 
 Coverage summary: type check, production build, and JSON-RPC tools/list endpoint with get_system_catalog, get_director, get_honesty, get_texture_credits. No failures. No source files modified.
 

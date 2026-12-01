@@ -23,6 +23,7 @@ export const STREAM_TUNING: {
   readonly DIFFICULTY_SPAN: number;
   readonly TWO_BLOCK_MIN_D: number;
   readonly SHIP_SEED_DEFAULT: number;
+  readonly MAX_ROWS_PER_CALL: number;
 } = {
   HORIZON: 90,
   DESPAWN_BEHIND: 12,
@@ -37,6 +38,8 @@ export const STREAM_TUNING: {
   DIFFICULTY_SPAN: 5000,
   TWO_BLOCK_MIN_D: 0.06,
   SHIP_SEED_DEFAULT: 1,
+  // Defense in depth against float saturation at unreachable distances.
+  MAX_ROWS_PER_CALL: 32,
 };
 
 const KIND_POOL: readonly ObstacleKind[] = ["asteroid", "satellite", "debris"];
@@ -170,7 +173,12 @@ function spawnPickupFromFreeList(
  *  ROW_INTERVAL_S even as the ship speeds up. */
 function generateRows(s: StreamState, r: Runner): void {
   const horizonEnd = r.distance + STREAM_TUNING.HORIZON;
+  let rowsThisCall = 0;
   while (s.nextRowDistance < horizonEnd) {
+    rowsThisCall += 1;
+    if (rowsThisCall >= STREAM_TUNING.MAX_ROWS_PER_CALL) {
+      break;
+    }
     const rowDistance = s.nextRowDistance;
     s.rowsSinceBoost += 1;
     const gap = rowGapAt(r, rowDistance);
@@ -340,9 +348,14 @@ export function isHostile(kind: ObstacleKind): boolean {
 
 /** Live record by id, or null. Scans only the [0, activeCount) prefix. */
 export function findById(s: StreamState, id: number): ObstacleRecord | null {
-  for (let i = 0; i < s.activeCount; i++) {
-    if (s.active[i].id === id) {
-      return s.active[i];
+  const n = Number.isFinite(s.activeCount)
+    ? Math.min(s.activeCount, s.active.length)
+    : 0;
+  for (let i = 0; i < n; i++) {
+    const o = s.active[i];
+    if (!o) continue;
+    if (o.id === id) {
+      return o;
     }
   }
   return null;
@@ -350,14 +363,18 @@ export function findById(s: StreamState, id: number): ObstacleRecord | null {
 
 /** Swap-remove a live record back to the free list. Returns true when found. */
 export function removeRecord(s: StreamState, id: number): boolean {
-  for (let i = 0; i < s.activeCount; i++) {
-    if (s.active[i].id === id) {
+  const n = Number.isFinite(s.activeCount)
+    ? Math.min(s.activeCount, s.active.length)
+    : 0;
+  for (let i = 0; i < n; i++) {
+    const o = s.active[i];
+    if (!o) continue;
+    if (o.id === id) {
       const lastIndex = s.activeCount - 1;
-      const rec = s.active[i];
       s.active[i] = s.active[lastIndex];
-      s.active[lastIndex] = rec;
+      s.active[lastIndex] = o;
       s.activeCount = lastIndex;
-      s.free.push(rec);
+      s.free.push(o);
       return true;
     }
   }
