@@ -1,6 +1,6 @@
 # Research Findings
 
-Last updated: 2026-11-25
+Last updated: 2026-11-30
 
 ## 2026-11-25 - Space travel game domain research (photo textures, SGP4 satellites, debris, procedural planets, performance, Sant.ai)
 
@@ -495,3 +495,292 @@ Features that are safe and useful: explaining what a clicked object is, writing 
 5. Frame mismatch. SGP4 is inertial, the current Earth mesh spins at an arbitrary visual rate, and the rocket runs on playback time. Three clocks that do not agree will be noticed by a judge. Pick one story and state it.
 6. Credit burn. Live agent chat bills against the 100 dollar hack budget. Pre generate everything that can be pre generated.
 7. Scope creep. Tiled streaming, cube-sphere terrain displacement, and multi-threaded bulk propagation are all real work. Cut them before cutting the texture manifest and the CelesTrak proxy.
+
+---
+
+## 2026-11-30 - Endless space runner: gameplay and UI design research
+
+Scope: gameplay and UI design for the pivot from solar-system flight sim to a Subway Surfers style endless runner in space. Six targets: sense of speed, genre conventions, steering model, obstacle/pickup collision, HUD, progression. Three reference games analysed: focop.games Estela Infinita (endless mode), nowheretogo.io, vengeful180-dot.github.io/Need4Space.
+
+Sources are web documentation, shipped-game guides, and implementation write-ups. Numbers marked *shipped* come from shipped games or their official guides; numbers marked *tutorial* come from working implementations and are recommended starting points, not facts about commercial titles.
+
+---
+
+### T1. Sense of speed in open 3D space
+
+| Finding | Source | Confidence | Application |
+|---------|--------|------------|-------------|
+| FOV widening is the single cheapest speed cue: base 90-100 deg to 110-120 deg at max speed in racing games; a dash/boost kick of +12-18 deg (75 -> 90) returning over ~0.25 s | Jacob Spencer "The Speed Problem" (UE tuning); sharik.fr Game Feel Cookbook | Medium | Drive FOV from normalized speed with a damped kick on boost |
+| A shipped three.js warp demo widens FOV 75 -> 92 deg while doubling point size, and computes streak length from speed | webdevpuneet.com three-starfield-warp | High (code verified) | Closest match to this repo's stack; copy the pattern |
+| Streak particles: 1000 LineSegments desktop / 260 mobile, spawn ring radius 4-60, depth 300, streak length = 2 + warp*40, bright head + fading tail, additive blending, frustumCulled = false | shanebrumback.com three.js star-field tutorial | High (code verified) | Direct baseline for dust streaks |
+| Ambient star field of 2600 points with perspective-divide recycling; a second reference uses 220 stars with trail length = speed * 0.075 | webdevpuneet.com; takayustudio.jp starfield reference | High | 2000-3000 points is plenty; more is wasted |
+| Trail length proportional to speed is what makes acceleration readable; dots alone do not register speed changes. Leave an empty core around the view axis so stars crossing the center do not flicker | takayustudio.jp starfield reference | High | Use streak length = f(speed), and cull/soften stars within ~5 deg of the axis |
+| Camera shake: trauma model (Squirrel Eiserloh, GDC 2016) - trauma 0..1 added by events, decays linearly (~0.9/s), visible shake = trauma^2, full-shake rotation 3 deg per axis, noise ~14 Hz | StraySpark docs (trauma defaults) | High | Hit shake trauma 1.0, ambient speed shake trauma 0.15 * (speed/vmax)^2 |
+| High-speed shake magnitude ~0.004 at ~50 Hz in an arcade racing chase cam; speed-driven shake maps speed to amplitude/frequency through one curve | C.H.A.S.E.R camera_tunables.lua; StraySpark data-driven shake | Medium | One curve, no per-speed shake variants |
+| Motion blur: camera motion blur amount 0.3-0.6 for racing, blur max 5-10 px; radial blur from the ship's screen position; temporal blend of previous frames needs 60 fps | Jacob Spencer; NVIDIA GPU Gems 3 ch. 27; Shawn Hargreaves | Medium | Radial blur is the affordable one; skip per-pixel velocity blur in a hack week |
+| Edge effects that sell speed: peripheral streak/blur field that leaves the center clear, chromatic aberration at edges, vignette darkening with speed, speed lines scaled by speed | Elliot Couvignou "Adding the Feeling of Speed"; Unity NeonShooter screen FX ranges (vignette 0-1, aberration pulses 0-0.5, pulse duration 0.05-2 s) | High | Tunnel vignette: intensity 0 -> 0.45 across the speed range |
+| Shipped space games: Elite Dangerous uses HUD speed lines (lines on the left/right of the HUD vector) rather than dust; Space Engineers' close-range "gforce particles" are divisive but repeatedly praised for speed feel; No Man's Sky reworked warp visuals/audio in Prisms and varies camera angle with pulse engine speed | Elite Dangerous wiki/forums; Space Engineers forum thread; nomanssky.com Prisms patch notes | Medium | HUD-space lines + dust field is the shipped-practice combination |
+| Environment density matters more than particle count: objects rushing past (rocks, buoys, station trusses) give parallax that empty space cannot | critpoints.net "Feeling of Speed"; game dev stack exchange | High | Place slow parallax scenery (stations, ring debris) off the corridor axis |
+
+Practical recipe (ordered by effect per cost): (1) speed-proportional streak particles, (2) FOV ramp + boost kick, (3) parallax scenery near the corridor, (4) vignette + edge blur, (5) trauma shake, (6) motion blur last.
+
+### T2. Endless runner genre conventions
+
+| Finding | Source | Confidence | Application |
+|---------|--------|------------|-------------|
+| Three lanes is the sweet spot; two gives no choice, four overloads a glance. Subway Surfers removed Temple Run's turns and gyro because blind intersections and neck-twisting lost players | Game World Observer / App2top analyses; tyrbo.ai how-to | High | 3 lanes or a bounded corridor with equivalent readability |
+| Obstacle spacing must be measured in TIME, not distance: gap = speed * interval keeps the reaction window constant as speed rises. Interval ~0.52 s (clamped 13-38 u) or speed * 0.62 | HashCoreAI Planet Surfer; gamegenres.labtecnosocial.org; webdevpuneet lane runner | High | Spawn rows at speed * 0.55-0.7 s |
+| Reaction window floor: 250 ms is the human simple-reaction floor (Woods et al. 2015 measured 231-238 ms); a runner needs identification + choice, so target 400-500 ms, never below ~300 ms; a generator guide sets min spacing at 750 ms falling to no less than 420 ms | aitoolsforapps speed-ramp tool citing Woods et al.; endlessrunnerarcade.xyz generator guide | High | Compute vmax from legible runway: vmax = runway / 0.3 s |
+| Speed ramps must saturate: v(t) = vmax - (vmax-v0)*e^(-t/tau) with tau ~40 s holds the window >= 300 ms forever; a linear ramp with no ceiling crosses the impossible band at second ~108 | aitoolsforapps "First 90 seconds" analysis with worked table | High | Use an exponential approach to a cap, never linear-unbounded |
+| Shipped-style speed values: Subway Surfers 12 -> 27 m/s over ~175 s (community fit) or 13.6 -> 27.5 m/s; clean-room RE gives base 22, max 54, accel 0.5 m/s2; Roofrail 9 -> 18 m/s over 3 min; Last Runner 20 -> 30 m/s easing plus 4 m/s per km | reddit r/subwaysurfers curve fit; ahmedrazakhann clean-room RE; fluxnative Roofrail; onlinemoneygames Last Runner | Medium (community RE, not official) | Start 25, cap 60-65 u/s, reach cap in ~60-90 s |
+| Solvability rules enforced AT placement time: never block every lane; pick the safe lane first and place hazards elsewhere; no two forced rows back to back; landing platform >= 0.33 s; gaps <= 55% of jump range | endlessrunnerarcade.xyz; HashCoreAI | High | Same rule for a space corridor: always leave a gap of >= 2 lane widths |
+| Breather rows: ~12% of rows have zero obstacles plus extra pickups; first hazard > 1.5 s away; triple-blocking walls only after 400 m | HashCoreAI; fluxnative Roofrail | High | Pace the run so it does not stay at max stress |
+| Difficulty is one normalized parameter d = clamp(distance / 5000): below d>0.15 usually one lane blocked; above, chance (0.35 + d*0.4) of two; obstacle type mix shifts with d | HashCoreAI Planet Surfer | High | One d drives spawn mix, speed, and pickup density |
+| Recovery after a hit: 3 hits per run with 1.3 s invulnerability frames (blink); alternatively Subway Surfers' stumble - a side clip staggers and a second mistake ends the run, converting small errors into tension instead of instant failure | HashCoreAI; tyrbo.ai; Skeleton Run design doc (3 HP + i-frames + rewarded revive) | High | Recommend 3 hull points + 1.3 s i-frames + screen flash |
+| Lives/respawn: No Where To Go gives 3 lives by default, respawns at the crash site with a moment of protection; Estela Infinita is 1 hit = run over unless shield/turbo | nowheretogo.io how-to-play (shipped); focop.games guide (shipped) | High | 3 lives is the forgiving default for a browser game |
+| Near-miss scoring: Highway Hesi - 150 pts at 0.8-1.3 m gap, 300 at 0.38-0.8 m, 600 under 0.38 m, combo to x12 with a 3.6 s timer, contact resets to x1; Shuto Score - +0.25/+0.5/+1.0 combo by closeness, 10 s decay, two light contacts forgiven at -25% combo each | highwayhesi.com how-to-play; BeamNG Shuto Score docs | High | Tiers of graze bonus with a 3-4 s combo window |
+| Coin/pickup placement rule: place coins along the already-validated safe route, arcing up where a jump is needed - "follow the coins" then works as a readability hint | endlessrunnerarcade.xyz; HashCoreAI (crystals in escape lane) | High | Generate route first, then dress it with pickups |
+| Combo on pickups: Estela crystals chain up to x5 and break on collision or a gap in collection; Subway Surfers multiplier rises with missions/milestones | focop.games guide (shipped) | High | Coin combo x1..x5, 3 s decay |
+| Run/session targets: first death should land at 40-70 s; average run ~70 s; session 3-6 min; first unlockable price <= 3 runs; script the first 90 s (10 s hook, one obstacle type first, second type by 10-40 s, first combo 40-70 s) | aitoolsforapps "First 90 seconds" | Medium | Target ~60-90 s runs, one-tap restart |
+| Estela Infinita endless mode structure (shipped): sector every 150 km (sky changes, speed increases), lap 2 after sector 5 and faster, 3 stars per level (reach sector 3 / sector 5 / start lap 2), mid-sector fork (shortcut harder, main route safer with more crystals), score for distance, crystals, gates cleared and grazes | focop.games guide | High | Sector milestones are a cheap "world changes" beat |
+| Powerups in the genre: shield (blue, up to 4 charges), magnet (pink), turbo (orange, passes through obstacles, extended by crystals), 2x (yellow) in Estela; jetpack/magnet/sneakers/multiplier/hoverboard in Subway Surfers | focop.games; tyrbo.ai | High | Magnet, shield, boost, x2 covers the set |
+| Missions/progression: 3 missions at a time drawn from real runs, 7-day daily ladder where a skipped day waits instead of resetting, weekly Top Run board with rivals, star rating 0-3 at score thresholds, medals per distance band | fluxnative Roofrail; vibecode Subway Surfers template | Medium | Daily challenge = one seeded objective, no server |
+
+### T3. Steering model for automatic forward flight
+
+| Finding | Source | Confidence | Application |
+|---------|--------|------------|-------------|
+| "Arcade automatic banking" is the genre standard: no roll key; the ship banks into turns by itself and levels out when input straightens (EVE Frontier flight mode); ARCX: "No keybind to roll. The ship handles its own banking when you turn"; Star Citizen IFCS auto-banks yaw turns to optimize thrust | EF-Map EVE Frontier controller blog; ARCX DSP-0003 devlog; Star Citizen engineering post | High | Derive roll from yaw rate, never expose roll to the player |
+| Angular inertia matters for feel: the first EVE Frontier flight prototype was "technically correct and completely weightless"; adding angular inertia so the ship leans into a turn over ~1 s fixed it | EF-Map blog | High | Ease turn rate toward input (time constant ~0.25-0.5 s), bank over ~1 s |
+| Auto-leveling: roll and pitch decay to neutral when input is released, with independent leveling rates; leveling amplified ~1.5x and authority reduced ~0.5x while braking | Sky Combat docs (Unity controller) | High | Level rate ~1.5-3 deg/s at neutral, stronger when braking/boosting |
+| Input pipeline: deadzone -> response curve -> temporal smoothing (lerp), identical for keyboard and tilt; eliminates twitchiness while keeping intent | Sky Combat docs | High | Smooth input with lerp factor ~8-12 per second |
+| Proven numeric mapping (shipped-quality three.js demo): lateral velocity -> roll via damp(roll, -vx * 0.18, 6), vertical velocity -> slight pitch damp(pitch, vy * 0.08, 6); camera trails ship at 0.55x lateral for parallax | shanebrumback.com three.js star-field tutorial | High (code verified) | Directly reusable bank coefficients |
+| Throttle: automatic cruise is the accessibility trick - ARCX "manages it for you so you can spend your attention on aim, position, and timing"; Space/boost and S/brake are the only speed verbs | ARCX devlog | High | Fixed escalating speed + boost button, no throttle axis |
+| Endless-runner speed control: escalating with a cap (see T2), plus a manual boost that raises speed ~1.5-1.6x while raising risk; No Where To Go lets speed rise indefinitely with a Shift boost and an autopilot (Q) that flies around rocks | aitoolsforapps; nowheretogo.io (shipped) | High | Boost = risk/reward: faster score, tighter windows |
+| Camera for speed: chase camera with look-ahead, lateral lag 0.5-0.6x ship offset, slight FOV gain with speed, horizon lock optional | shanebrumback tutorial; Unity Arcade Plane Controller (look-ahead at high speed) | Medium | Camera lag 4-6/s damping, look-ahead ~6 u |
+| Suggested mapping: W/S pitch (or A/D pitch), A/D yaw, derived bank; mouse-steer variant (ship follows pointer) is shipped in No Where To Go and Estela | nowheretogo.io; focop.games | High | Support WASD first, pointer steering as an option |
+
+### T4. Obstacles, pickups, and high-speed collision
+
+| Finding | Source | Confidence | Application |
+|---------|--------|------------|-------------|
+| Tunneling condition: discrete checks fail when v*dt > w + 2r (per-tick travel exceeds wall thickness plus object diameter); at 60 u/s and 60 Hz that is 1 u per tick | GDCS tunneling cheat sheet | High | Any ship step larger than the smallest collider radius needs a sweep |
+| The cheap correct test: swept segment/sphere from previous position to current position against obstacles grown by the ship radius; returns t in [0,1]; then place at p0 + t*(p1-p0) minus a 0.001-0.01 skin | GDCS; DigitalRune CCD docs | High | One capsule-vs-sphere sweep per frame per obstacle pair is enough |
+| Swept tests are explicitly the pattern used by shipped-style runners: HashCoreAI's generator uses "a swept collision test (checking whether an obstacle crossed the collision window between two frames, so nothing tunnels through the ship at high speed) and 1.3 seconds of invulnerability" | HashCoreAI Planet Surfer | High | Matches T2 recovery numbers |
+| CCD cost rules: enable only for fast/critical bodies; approximation errors are invisible at high speed; ignore rotation in sweeps; do not use CCD for objects already touching | DigitalRune CCD background; Unity CCD manual | High | Ship + fast debris only |
+| Generate ahead / cull behind: frontier model generates while frontier < camera + viewRange * 1.5 (1.5 screens so speed spikes never outrun the generator), and prunes entities ~12 units behind the camera; memory stays flat for any run length | endlessrunnerarcade.xyz | High | Spawn window 1.5x view distance, despawn 10-15 u behind |
+| Subway Surfers ships a trick for oncoming movers: the moving train's bounding box is placed statically at the point of contact based on current speed, so visually-moving obstacles are static for the physics engine | orcunnisli.com analysis | Medium | Oncoming debris can be treated as static at predicted contact |
+| Object representation for space: instanced meshes per class (asteroid, satellite, coin) with frustumCulled = false, one matrix update per frame, THREE.Points for bulk - already the repo's established pattern | prior research (Q5, 2026-11-25) | High | Reuse instancing; pool rows, never allocate per spawn |
+| Obstacle classes that read instantly: tumbling asteroid (dodge), debris/satellite slab (lane block), laser/gate corridor (thread the gap), mine (small, high penalty); No Where To Go adds rock-vs-rock collisions that throw new debris into the path as a dynamic hazard | focop.games; nowheretogo.io | High | 4 obstacle types is enough; add "collision throws debris" later if time |
+| Pickup classes: crystal/coin (score), magnet, shield, boost/turbo, x2 multiplier; magnet radius pulling nearby pickups, shield absorbing one hit with blink i-frames, boost granting brief invulnerability while speeding | focop.games (shipped); Unity EndlessRunner template (magnet radius, jetpack auto-spawns coin lines) | High | 4 powerups, 4-10 s durations |
+| Fairness detail: never place the same hazard type twice in a row (rhythm breaks pattern reading), and forbid overlapping recovery - a slide and a jump 300 ms apart is one impossible hazard | endlessrunnerarcade.xyz | High | Enforce at placement, not by validation afterward |
+
+### T5. HUD for this genre
+
+| Finding | Source | Confidence | Application |
+|---------|--------|------------|-------------|
+| Shipped Subway Surfers HUD anatomy: pause button top-left; dark pill "multiplier + zero-padded score" top; coin pill below it; power-up timers bottom-left; action button (hoverboard) bottom-right; "Mission complete!" toasts | vibecode template reconstruction; Temple Run competitor analysis | High | Mirror this layout exactly; it is the genre's read order |
+| Required readouts: current score with best underneath, distance, coin count, active power-up icons with countdown bars, combo multiplier with a timer bar, pause button (>= 44x44 px touch target), next-objective hint in the pause/game-over panel | Juneydijkstra Temple Run/Subway Surfers analysis; seeles.ai spec; highwayhesi | High | 7 elements max on screen during a run |
+| Speed readout is optional but genre-adjacent: racing HUDs pair speed with a nitro bar; No Where To Go shows speed and distance units configurable (km/h, m/s...) and puts top speed on the results screen | highwayhesi; nowheretogo.io | Medium | Show speed only if it has a gameplay role (boost gating) |
+| Near-miss feedback: floating label + points at the pass ("NEAR MISS / CLOSE CALL / INSANE"), combo bar draining, sound cue; floaters must not stack into the play area center | highwayhesi.com; LaneRush codecanyon | High | Spawn label at the ship, offset up-right, 0.8 s life |
+| End screen: score, NEW HIGH SCORE ribbon, coins earned, distance, best, mission progress, one-tap PLAY again; Temple Run shows distance at top of screen during run | vibecode; Juneydijkstra | High | Restart in one tap, no interstitial before progress is shown |
+| Typography: heavy display face, white text with dark outline, translucent navy panels, rounded glossy buttons; large zero-padded score digits | vibecode (Lilita One / Luckiest Guy style) | Medium | Any heavy sans with outline works; numbers must be tabular |
+| Mobile: landscape for flight games (Nowheretogo forces landscape and rotates the canvas if held upright); desktop keyboard + mouse | nowheretogo.io (shipped) | High | Test16:9 landscape and phone portrait before judging layout |
+| Keep the center of the screen clear: vignette and blur fields leave the center unobscured; the ship and the next hazard need an unoccluded read | Elliot Couvignou; takayustudio axis caution | High | HUD lives in the corners, nothing over the reticle |
+
+### T6. Progression and objectives that fit one week
+
+| Finding | Source | Confidence | Application |
+|---------|--------|------------|-------------|
+| Both reference games persist everything in localStorage with no account: NowhereToGo saves settings, records, discoveries "in your own browser on this device"; Estela saves crystals, upgrades, ships, stars and records per mode | nowheretogo.io FAQ; focop.games FAQ | High | Keys: best score, best distance, coin bank, settings, missions seen |
+| Run-based scoring: distance + coins + multiplier, with one-time score milestones (2000 / 5000 / 10000) as progress rewards that do not reset | HashCoreAI | High | Milestones give "goals without a level system" |
+| Missions: 3 concurrent objectives drawn from real runs ("collect 300 coins", "graze 12 rocks"), each a step harder; showing next objective on the run screen gives a second goal beyond distance | fluxnative Roofrail; vibecode | High | Implement 8-10 mission templates, pick 3 seeded by date |
+| Daily-ish challenge without a server: 7-day reward ladder keyed on device date, skipped day waits rather than resets; a seeded daily run (seed from the date) is the honest version of a daily leaderboard | fluxnative Roofrail; HashCoreAI seeded PRNG (mulberry32) | High | Seed = date string; same seed = same track for everyone that day |
+| Star rating 0-3 per run at score thresholds and distance-band medals on the game-over screen give structured goals cheaply | Unity EndlessRunner template; fluxnative | High | 3 stars: distance, no-hit, coin count |
+| Hangar/upgrades: Estela sells shield-charge start upgrades and new ships with crystals, and unlocks levels by TOTAL flight time and total crystals so spending never reduces progress | focop.games (shipped) | High | Spendable currency + non-spendable lifetime progress is the key split |
+| First-unlockable pricing audit: price / (coins per run) must be <= 3 runs, and 3 runs must fit a 3-6 min session | aitoolsforapps first-90-seconds | Medium | Price the first upgrade at <= ~400 coins |
+| Revive/continue: rewarded revive or "use 1 key" with doubling cost is standard; one per run | Skeleton Run design doc; vibecode | Medium | Optional for a hack demo; skip ads |
+
+### Reference game analysis
+
+**Estela Infinita (focop.games/estela-infinita, shipped)** - Movement: free movement within a corridor (side to side and up/down, WASD/arrows or drag), not strict lanes. Obstacles: rocks, gates, laser barriers; crystals and colored powerup orbs (shield blue up to 4 charges, magnet pink, turbo orange that passes through obstacles and is extended by every 2 crystals, double yellow). Speed rises gradually sector by sector. Endless mode: sector every 150 km with sky change and acceleration; lap 2 begins after sector 5, faster; mid-sector the track forks (shortcut = more obstacles, main = safer + more crystals). Scoring: distance, crystals, gates/barriers passed, and grazes ("rozar" = near-miss points); crystal combo up to x5, lost on collision or a collection gap. One hit without shield/turbo ends the run. Progression: crystals buy hangar upgrades and ships, ranks Cadete to Admiral, 3 stars per level (sector 3, sector 5, lap 2), all in browser storage. What makes it feel fast: gradual acceleration + increasing hazard density + corridor walls + graze rewards for proximity.
+
+**No Where To Go (nowheretogo.io, shipped)** - Movement: ship flies forward automatically along an endless path; player steers with mouse, arrows, WASD, touch drag, or tilt. Shift = boost, Q = autopilot (flies itself, steering around rocks; results show autopilot share), Esc/P pause. Obstacles: tumbling asteroids of every size; rock-on-rock collisions knock new debris into the path - a dynamic hazard generator. Difficulty: "the further you fly, the faster you go" - unbounded escalation, with boost as voluntary extra risk. Recovery: 3 lives by default; on a crash the ship continues from the hit point with a moment of protection; last life ends the run. HUD/results: distance, best distance, flight time, top speed, lives used, autopilot %, discoveries; settings include unit choices (km/h, m/s...), camera lean, steering sensitivity. Five ships with distinct collision shapes (size matters in tight gaps). Records in localStorage. What makes it feel fast: escalating speed + dense rock field parallax + boost + engine sound; it deliberately supports both tense and relaxing play.
+
+**Need4Space (vengeful180-dot.github.io/Need4Space, shipped)** - Movement: lap-based free flight, not endless: HUD shows position (-/9), lap (1/3), lap times (last/best/total), score, hull (100), thrust/airbrake/drift controls, boost and "Slam" actions, speed in km/h, altitude, orbit camera, "engines off" state. It is a racing game with laps and a hull integrity system rather than an endless runner - useful mainly as a compact HUD reference: lap/position top, timing block on one side, hull and thrust bars bottom, speed bottom-center.
+
+Common threads to steal: auto-forward flight with player steering only; escalating speed with a manual boost; 3-life + protected respawn OR shield powerup; browser-local records; results screen with distance/time/top speed; HUD confined to corners with score and combo top, powerup timers bottom.
+
+### Relevant equations
+
+| Equation | Description | Variables |
+|----------|-------------|-----------|
+| `window = viewDistance / speed >= 0.3 s` | reaction window; sets the speed cap | viewDistance = distance at which hazards become legible, speed in u/s |
+| `v(t) = vmax - (vmax - v0) * exp(-t / tau)` | saturating speed ramp (never impossible) | v0 ~ 25, vmax ~ 60-65, tau ~ 40-45 s |
+| `gap = speed * interval`, interval in [0.5, 0.7] s | time-based row spacing | clamp gap to [minGap, maxGap] in world units |
+| `d = clamp(distance / 5000, 0, 1)` | single difficulty parameter | drives block probability, pickup density, obstacle mix |
+| `pTwoBlock = 0.35 + d * 0.4` | chance of blocking two of three lanes | never block the third |
+| `v * dt > w + 2r` | tunneling condition | per-tick travel vs collider thickness + diameter |
+| `t = swept(prev, cur, shipRadius)` then `p = lerp(prev, cur, t) - skin` | swept collision resolution | skin 0.001-0.01 u |
+| `fov = fovBase + (fovMax - fovBase) * (speed / vmax)` | speed-driven FOV | fovBase 62-65, fovMax 78-82 |
+| `roll = damp(roll, -lateralVel * 0.18, 6)` | auto-bank from lateral velocity | coefficient 0.15-0.2, damp rate 4-6 |
+| `shake = trauma^2 * maxAngle * noise(t * freq)` | trauma camera shake | maxAngle 3 deg, freq 14 Hz, decay 0.9/s |
+| `streakLen = 2 + 40 * (speed / vmax)` | streak length from normalized speed | spawn ring r = 4 + rand*60, depth 300 |
+| `comboTimer = 3.5 s` reset per near-miss/coin | combo decay | tiers x1..x5 (coins) or x1..x8 (grazes) |
+
+### Validation data
+
+| Benchmark | Value | Source | Uncertainty |
+|-----------|-------|--------|-------------|
+| Human simple reaction time floor | 231-238 ms (Woods et al. 2015, two experiments) | cited via aitoolsforapps | hardware-corrected ~213-220 ms |
+| Recommended reaction target / floor for runners | 400-500 ms target, 300 ms floor, 250 ms impossible | aitoolsforapps; endlessrunnerarcade (420 ms hard floor) | design consensus, not a measured constant |
+| Subway Surfers speed ramp | 12 -> 27 m/s over 175 s (linear fit); alt: base 22, max 54, accel 0.5 m/s2 | reddit community fit; clean-room RE repo | unofficial reverse engineering, +-30% |
+| Row spacing interval | 0.52 s (13-38 u clamp); alt 0.62 * speed | HashCoreAI; webdevpuneet | tuned per game |
+| Speed ramp parameters | 25 -> 62 u/s over ramp distance 4200 (exponential); log ramp vmax 30, tau 40 s | HashCoreAI; aitoolsforapps | tutorial values |
+| Breather row rate | 12% of rows | HashCoreAI | tutorial value |
+| Post-hit invulnerability | 1.3 s (two independent implementations) | HashCoreAI; webdevpuneet lane runner | tutorial consensus |
+| Near-miss tiers (Highway Hesi, shipped) | 150 pts @ 0.8-1.3 m, 300 @ 0.38-0.8 m, 600 < 0.38 m; combo x12, 3.6 s timer | highwayhesi.com | shipped values |
+| Streak particle counts | 1000 desktop / 260 mobile streaks; 2600 stars | shanebrumback; webdevpuneet | measured from code |
+| FOV deltas | 75 -> 92 (warp), 62 + warp*18, base 90-100 -> 110-120 (racing), dash +12-18 deg / 0.25 s | shipped-quality demos; UE blog | genre-dependent |
+| Camera shake defaults | 3 deg max rotation, 14 Hz, decay 0.9/s, exponent 2 | StraySpark trauma defaults | tool defaults, well-attended |
+| Streak length formula | `2 + warp * 40` units; starfield trail `speed * 0.075` | shanebrumback; takayustudio | tutorial values |
+| First-run timing targets | first death 40-70 s, average run ~70 s, session 3-6 min, first unlockable <= 3 runs | aitoolsforapps | market heuristics |
+| Nowheretogo lives | 3 by default, protected respawn | nowheretogo.io shipped guide | exact |
+| Estela sector length | 150 km per sector, lap 2 after sector 5 | focop.games shipped guide | exact |
+
+### Practical implications
+
+1. Build the speed feel in this order: streak particles -> FOV ramp -> parallax scenery -> vignette/edge blur -> trauma shake -> radial blur. Each is independent and tunable from one normalized `speed01` value.
+2. Derive the speed cap from the legible runway before anything else: `vmax = viewDistance / 0.3 s`. If obstacles must be readable 30 u out, vmax = 100 u/s. Pin these two numbers in a constants file first (the HashCoreAI tuning process: one constants file, one parameter per iteration).
+3. Use an exponential approach to vmax with tau ~40 s. A linear ramp with no ceiling guarantees an impossible band inside the first three minutes.
+4. Space obstacle rows by time (`speed * 0.55..0.7 s`, clamped), never fixed distance. Generate at `camera + 1.5 * viewDistance`, cull 10-15 u behind.
+5. Enforce solvability at placement: pick the safe corridor first, place hazards elsewhere, forbid two hard rows in a row, 12% breathers. No post-hoc validation.
+6. Collision: swept capsule/sphere prev->cur against inflated obstacles (the repo has no physics engine for this loop, so hand-rolled sweep is correct), plus 1.3 s i-frames and 3 hull points.
+7. Steering: no roll input; WASD -> yaw/pitch rates with input smoothing; roll derived from lateral velocity (~-0.18 coefficient) with angular inertia (~1 s lean-in) and auto-level on release; camera trails at 0.55x lateral with ~6 u look-ahead.
+8. HUD: score+multiplier pill and coin pill top, pause top corner, powerup timers bottom-left, boost bottom-right, floating graze labels offset from center, nothing over the reticle, landscape-first.
+9. Persistence: localStorage for best score, best distance, coin bank, settings, 3 concurrent missions, date-seeded daily run. Price the first upgrade at <= 3 runs of coins. Lifetime progress (total distance) must be separate from spendable currency.
+10. Reference-specific: take Estela's sector milestones (every N km: sky change + speed step + star award), Nowheretogo's 3-life protected respawn and results screen (distance, time, top speed), and Need4Space's compact HUD grouping - but drop lap/position entirely; this game is endless.
+
+### Recommended baseline parameters
+
+Starting config for the first playable (desktop primary, three.js/R3F, 1 scene unit ~ 1 m):
+
+```
+SPEED
+  v0                 25 u/s
+  vmax               62 u/s            (exponential ramp, tau = 40 s)
+  boost multiplier   1.6x for 4 s, cooldown 8 s
+  speed01            = speed / vmax    (drives every visual effect)
+
+CAMERA / FOV
+  fovBase            64 deg
+  fovMax             80 deg            (+16 deg across the range)
+  fovKick            +6 deg on boost, 0.25 s in / 0.4 s out, hard cap 86
+  camera lag         damp 5/s laterally (ship offset * 0.55), look-ahead 6 u
+  shake (trauma)     speed: 0.15 * speed01^2 ; graze: 0.3 ; hit: 1.0
+                     maxAngle 3 deg, freq 14 Hz, decay 0.9/s, exponent 2
+
+SPEED PARTICLES
+  ambient stars      2500 points (existing drei Stars count 5000 is fine)
+  dust streaks       800 LineSegments desktop / 250 mobile, 1 draw call
+  spawn ring         radius 4..60 u, depth 300 u, empty core ~6 deg
+  streak length      2 + 38 * speed01 u, additive, bright head/fading tail
+  lifetime           recycle at z > camera.z + 2 (wrap, never allocate)
+  vignette           0 -> 0.45 with speed01 ; edge blur 0 -> 0.35
+
+TRACK / SPAWN
+  corridor           3 lanes, 4 u spacing (12 u wide), vertical band 8 u
+  legible runway     40 u  -> reaction window 40/62 = 0.65 s at vmax
+  spawn horizon      camera + 1.5 * viewDistance (viewDistance = 60 u)
+  despawn            12 u behind camera
+  row interval       speed * 0.6 s, clamped [15, 55] u
+  difficulty d       clamp(distance / 5000, 0, 1)
+  block chance       1 lane: baseline ; 2 lanes: 0.35 + d * 0.4 (never 3)
+  breather rows      12% (0 obstacles + extra pickups)
+  forced rows        max 1, never twice in a row, not before d = 0.06
+  first hazard       > 1.5 s of clear flight
+  obstacle types     asteroid (dodge), debris slab (block), gate (thread), mine
+
+COLLISION / RECOVERY
+  test               swept sphere prev->cur vs obstacles inflated by ship radius
+  hull               3 points
+  i-frames           1.3 s after a hit (blink)
+  graze / near-miss  gap < 1.5 u and closing > 10 u/s -> +50 pts, combo +1
+  combo              x1..x8, 3.5 s timer, reset on hit
+
+PICKUPS
+  coins              placed along the validated safe path, arcs over hazards
+  coin combo         x1..x5, 3 s decay, reset on hit
+  magnet radius      6 u, duration 8 s
+  shield             absorbs 1 hit, 6 s (or until hit)
+  boost pickup       +0.6x speed 4 s, brief invulnerability
+  multiplier         x2 score, 10 s
+  powerup cadence    1 per ~10 s / every 3rd row, never two in one row
+
+SCORING / PROGRESSION (localStorage)
+  score              distance(u) + 10/coin, times combo
+  milestones         2000 / 5000 / 10000 one-time bonuses
+  keys               bestScore, bestDistance, coinBank, settings,
+                     missions[3], dailySeed (= date), lifetimeDistance
+  first upgrade      <= 400 coins (<= 3 runs)
+  run target         first death 40-70 s, cap reached ~60-90 s
+  daily challenge    seed = date string -> same obstacle sequence, best score
+```
+
+Sanity check before tuning anything else: at vmax = 62 u/s with a 0.6 s row interval, rows are 37 u apart and the 40 u legible runway gives a 0.65 s window - comfortably above the 0.42 s floor - while `v*dt` at 60 fps is about 1 u per tick, so swept collision is mandatory for any collider thinner than ~2 u.
+
+### Citations (new this entry)
+
+1. Elliot Couvignou, "Adding the Feeling of Speed", 2024, https://elliotdev.gg/adding-the-feeling-of-speed/
+2. Jacob Spencer, "The Speed Problem - Realistic Camera Effects in Unreal Engine", 2025, https://www.jacobspencer.dev/blog-posts/the-speed-problem.html
+3. sharik.fr, "The Game Feel Cookbook: 20 Tricks", 2026, https://sharik.fr/game-feel/blog/en/game-feel-cookbook/
+4. Shawn Hargreaves, "Motion Blur", 2007, https://shawnhargreaves.com/blog/motion-blur.html
+5. NVIDIA, GPU Gems 3 ch. 27 "Motion Blur as a Post-Processing Effect", https://developer.nvidia.com/gpugems/gpugems3/part-iv-image-effects/chapter-27-motion-blur-post-processing-effect
+6. critpoints.net, "Feeling of Speed", 2016, https://critpoints.net/2016/11/24/feeling-of-speed/
+7. Shane Brumback, "Three.js Star Field Particle Systems", 2023, https://www.shanebrumback.com/tutorials/enhancing-your-website-with-threejs-star-field-particle-systems.html
+8. webdevpuneet, "Three.js Starfield Warp", https://webdevpuneet.com/ui-snippets/three-starfield-warp/
+9. takayustudio, "Starfield (Warp) 3D motion reference", https://takayustudio.jp/3d-motion-reference/items/starfield/
+10. StraySpark, "Data-Driven Camera Shake" and noise/shake docs (trauma model after Squirrel Eiserloh, GDC 2016), 2026, https://www.strayspark.studio/blog/data-driven-camera-shake-reacts-to-gameplay
+11. C.H.A.S.E.R, camera_tunables.lua, https://legacydmc.gitbook.io/chaser/the-config-folder/camera_tunables.lua
+12. GDCS, "Tunneling & Continuous Collision cheat sheet", https://gdcs.coody.app/systems/collision/tunneling
+13. DigitalRune, "Collision Detection Background Information", https://digitalrune.github.io/DigitalRune-Documentation/html/138fc8fe-c536-40e0-af6b-0fb7e8eb9623.htm
+14. Unity, "Continuous collision detection (CCD)", https://docs.unity3d.com/2020.1/Documentation/Manual/ContinuousCollisionDetection.html
+15. Orcun Nisli, "Endless Runners: Procedural Map Generation and Difficulty Curves", 2015, https://www.orcunnisli.com/post/2015/11/22/endless-runners-procedural-map-generation-and-difficulty-curves
+16. Game World Observer, "Subway Surfers: a Gameplay Analysis", 2016, https://gameworldobserver.com/2016/06/24/subway-surfers-gameplay-analysis
+17. App2top, "Subway Surfers Gameplay Analysis", 2013, https://app2top.com/deconstruction/subway-surfers-gameplay-analysis-20438.html
+18. tyrbo.ai, "How to Make a Game Like Subway Surfers", 2026, https://tyrbo.ai/blog/how-to-make-a-game-like-subway-surfers
+19. endlessrunnerarcade.xyz, "How Procedural Generation Works in Endless Runner Games", 2026, https://endlessrunnerarcade.xyz/guides/how-procedural-generation-works-in-runner-games/
+20. HashCoreAI, "Cum proiectam un endless runner corect (Planet Surfer)", 2026, https://hashcoreai.com/blog/design-endless-runner-corect.html
+21. aitoolsforapps, "Speed ramp and difficulty curve for endless runner" and "First 90 seconds of a runner", 2026, https://aitoolsforapps.com/subway-surfers-game-economy-difficulty-and-patterns-253/f/endless-runner-speed-ramp-difficulty-curve
+22. Woods et al., "Factors influencing the latency of simple reaction time", Frontiers in Human Neuroscience, 2015 (reaction times 231/238 ms) - cited via [21]
+23. gamegenres.labtecnosocial.org, "Endless Runner", https://gamegenres.labtecnosocial.org/en/generos/endless-runner/
+24. Jan Kočur, "Endless runner game with dynamic difficulty adjustment", Charles University thesis, https://dspace.cuni.cz/bitstream/handle/20.500.11956/148732/120396947.pdf
+25. Highway Hesi, "How to Play" (near-miss tiers, combo), https://www.highwayhesi.com/how-to-play
+26. Shuto Score (BeamNG), combo and local leaderboard docs, https://www.beamng.com/resources/shuto-score.39913/
+27. Skeleton Run Design Document (HP, i-frames, rewarded revive), https://apaganini.games/skeleton-run/Skeleton_Run_-_Design_Document.pdf
+28. fluxnative, Roofrail endless runner template (missions, daily ladder, rules), https://fluxnative.app/templates/roofrail-endless-runner-game-app
+29. vibecode, Subway Surfers clone template (HUD anatomy, screens), https://www.vibecodeapp.com/templates/subway-surfers
+30. Juneydijkstra, Temple Run / Subway Surfers competitor analysis (HUD inventory), 2015, https://www.juneydijkstra.com/wp-content/uploads/2015/04/SAMPLE-Competitor-Analysis.pdf
+31. Unity, Endless Runner Template asset store page (combo window, powerups, HUD), https://assetstore.unity.com/packages/templates/systems/endless-runner-template-infinite-runner-endless-runner-mobile-ru-362322
+32. DanielLin0516/SUBWAY-SURFERS, three.js three-lane runner (12->27 m/s, chunk validation, localStorage), https://github.com/DanielLin0516/SUBWAY-SURFERS
+33. ahmedrazakhann/rea-subway-surfers, clean-room RE (base 22, max 54, accel 0.5), https://github.com/ahmedrazakhann/rea-subway-surfers
+34. focop.games, "Estela Infinita" guide (endless mode, powerups, combo, progression), https://focop.games/juegos/estela-infinita/
+35. nowheretogo.io, "How to Play" (lives, autopilot, results, controls), https://nowheretogo.io/how-to-play.html
+36. Need4Space, https://vengeful180-dot.github.io/Need4Space (HUD read from live page)
+37. ARCX Fighters, "DSP-0003 Flight System" (auto-bank, automatic throttle), 2026, https://www.arcxfighters.com/dispatches/dispatch-0003-flight-system/
+38. EF-Map, "Controller Support: Flight Mode" (EVE Frontier banking, angular inertia), 2026, https://ef-map.com/blog/controller-support-flight-mode
+39. EVE Frontier support, "Flight 2.0 - Direct Control" (WASD pitch/yaw), https://support.evefrontier.com/hc/en-us/articles/24824074439964
+40. Star Citizen, "Flight Model and Input Controls" (IFCS auto-banking), 2014, https://robertsspaceindustries.com/en/comm-link/engineering/13951-Flight-Model-And-Input-Controls
+41. Sky Combat documentation (input pipeline, auto-leveling), https://croquis.app/sky-combat-documentation
+42. Space Engineers forums, "Option to turn off PARTICLE EFFECTS" (speed-particle debate, Elite HUD lines), 2015, https://forum.keenswh.com/threads/option-to-turn-off-particle-effects.7365505/
+43. No Man's Sky, "Prisms Update 3.5" (warp/pulse camera and particle rework), https://www.nomanssky.com/prisms-update/
+44. Elite Dangerous Wiki, HUD center / speed indicator, https://elite.mistflux.co.uk/wiki/HUD/Center
+
+### Verification checklist (new this entry)
+
+- [x] Findings are from reputable sources: shipped-game guides (Estela, NowhereToGo, Highway Hesi), engine docs (Unity CCD), published analyses (GDC-derived trauma model, Woods et al. reaction times), and code-verified tutorials
+- [x] Equations are correctly transcribed and cross checked against each other (reaction window vs row spacing vs speed cap sanity check)
+- [x] Validation data includes uncertainty or provenance (shipped vs tutorial vs unofficial RE is labelled per row)
+- [x] Practical implications are actionable against this repo (FlightRig.tsx steering, drei Stars in Starfield.tsx, instancing pattern from 2026-11-25 research)
+- [x] All sources cited; reference games fetched live 2026-11-30 except Need4Space HUD, read from the loaded page
+- [x] Research supports phase architecture decisions: one normalized speed01 drives all feel effects, time-based spawn cadence, swept collision, localStorage-only progression
