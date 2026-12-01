@@ -13,15 +13,14 @@ import EndlessRig from "./EndlessRig";
 import ObstacleStream from "./ObstacleStream";
 import DustStreaks from "./DustStreaks";
 import SpaceObjects from "./SpaceObjects";
-import { TextureManager } from "../lib/textures";
+import PlanetParade from "./PlanetParade";
+import { textureManager } from "../lib/texture-manager";
 import {
   heliocentricScenePosition,
   applyFloatingOrigin,
 } from "../lib/scale";
 
 type BodyDefLike = (typeof BODIES)[number];
-
-const textureManager = new TextureManager();
 
 const MOON_ORBIT_A_KM = 384400;
 const MOON_N_RAD_S = 2.649e-6;
@@ -186,6 +185,7 @@ export default function SolarSystemCanvas({
       <EndlessRig />
       <ObstacleStream />
       <DustStreaks />
+      <PlanetParade />
       <SceneGraph onSelectObject={onSelectObject} />
       <SpaceObjects onSelectObject={onSelectObject} />
       <OrbitControls

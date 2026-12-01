@@ -29,5 +29,5 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | 5.2 | Stream, pooling and swept collision with vitest | Complete |
 | 5.3 | Pickups, boost, crash loop, score and persistence | Complete |
 | 5.4 | Speed feel: dust streaks, FOV ramp, shake, banking | Complete |
-| 5.5 | Planet parade, HUD, title and game over | In Progress |
-| 5.6 | Honesty, MCP smoke test, perf, docs and deploy readiness | Pending |
+| 5.5 | Planet parade, HUD, title and game over | Complete |
+| 5.6 | Honesty, MCP smoke test, perf, docs and deploy readiness | In Progress |

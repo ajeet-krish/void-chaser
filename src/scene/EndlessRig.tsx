@@ -54,6 +54,8 @@ const TRACKED_KEYS = new Set([
   "ArrowLeft",
   "ArrowRight",
   "KeyR",
+  "Space",
+  "Enter",
 ]);
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -163,7 +165,13 @@ export default function EndlessRig() {
 
       steerScratch.dx = axis(held.KeyA || held.ArrowLeft, held.KeyD || held.ArrowRight);
       steerScratch.dy = axis(held.KeyS || held.ArrowDown, held.KeyW || held.ArrowUp);
-      stepRunner(runner, dt, steerScratch);
+      const startHeld =
+        held.KeyW || held.KeyA || held.KeyS || held.KeyD ||
+        held.ArrowUp || held.ArrowDown || held.ArrowLeft || held.ArrowRight ||
+        held.Space || held.Enter;
+      if (runner.state !== "ready" || startHeld) {
+        stepRunner(runner, dt, steerScratch);
+      }
 
       if (runner.state !== lastStateRef.current) {
         lastStateRef.current = runner.state;
