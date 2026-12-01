@@ -329,3 +329,7 @@ export interface StageState {
   /** Seconds elapsed in the current transition. */
   transitionT: number;
 }
+
+/** Renderable model kinds with a GLB in public/models. Shield intentionally
+ *  has no model and stays procedural. */
+export type ModelKind = "asteroid" | "satellite" | "debris" | "coin" | "boost";

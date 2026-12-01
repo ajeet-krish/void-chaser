@@ -4,6 +4,12 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { getStream, activeObstacles, STREAM_TUNING } from "../game/stream";
 import { getStageState, stageProgress, stageAccent } from "../game/stages";
+import {
+  modelGeometry,
+  whenModelReady,
+  preloadModels,
+  type ModelKind,
+} from "../lib/model-geometries";
 
 const CAPACITY = STREAM_TUNING.POOL_CAPACITY;
 const GOLDEN_RATIO = 0.6180339887;
@@ -19,6 +25,8 @@ const KINDS = [
 ] as const;
 const KIND_COUNT = KINDS.length;
 const HOSTILE_COUNT = 3;
+// Outline meshes are pushed after all KIND_COUNT base meshes.
+const OUTLINE_BASE = KIND_COUNT;
 const MESH_COUNT = KIND_COUNT + HOSTILE_COUNT;
 const KIND_COUNTS = new Array<number>(KIND_COUNT).fill(0);
 const OUTLINE_SCALE = 1.07;
@@ -78,6 +86,8 @@ export default function ObstacleStream() {
   const outlineDebrisRef = useRef<THREE.InstancedMesh>(null);
   const meshesRef = useRef<THREE.InstancedMesh[]>([]);
   const colorsFilledRef = useRef(false);
+  const pendingModelKindsRef = useRef<Set<ModelKind>>(new Set());
+  const swappedModelKindsRef = useRef<Set<ModelKind>>(new Set());
 
   const geometries = useMemo(
     () => ({
@@ -184,9 +194,43 @@ export default function ObstacleStream() {
     colorsFilledRef.current = true;
   }, []);
 
+  useEffect(() => {
+    preloadModels();
+    const unsubscribe = whenModelReady((kind) => {
+      pendingModelKindsRef.current.add(kind);
+    });
+    return unsubscribe;
+  }, []);
+
   useFrame((state, dt) => {
     const meshes = meshesRef.current;
     if (meshes.length !== MESH_COUNT) return;
+
+    // Model swaps queue from the ready callback and apply here, after the
+    // mesh refs have attached; a kind stays pending until its geometry lands.
+    const pendingModels = pendingModelKindsRef.current;
+    if (pendingModels.size > 0) {
+      const swappedKinds = swappedModelKindsRef.current;
+      for (const kind of pendingModels) {
+        const kindIndex = KINDS.indexOf(kind);
+        if (kindIndex < 0) {
+          pendingModels.delete(kind);
+          continue;
+        }
+        if (swappedKinds.has(kind)) {
+          pendingModels.delete(kind);
+          continue;
+        }
+        const g = modelGeometry(kind);
+        if (!g) continue;
+        meshes[kindIndex].geometry = g;
+        if (kindIndex < HOSTILE_COUNT) {
+          meshes[OUTLINE_BASE + kindIndex].geometry = g;
+        }
+        swappedKinds.add(kind);
+        pendingModels.delete(kind);
+      }
+    }
 
     const stageState = getStageState();
     if (stageState.prevIndex === stageState.index) {
@@ -256,7 +300,7 @@ export default function ObstacleStream() {
         dummyOutline.rotation.copy(dummy.rotation);
         dummyOutline.scale.setScalar(o.radius * OUTLINE_SCALE);
         dummyOutline.updateMatrix();
-        meshes[HOSTILE_COUNT + k].setMatrixAt(slot, dummyOutline.matrix);
+        meshes[OUTLINE_BASE + k].setMatrixAt(slot, dummyOutline.matrix);
       }
       KIND_COUNTS[k] = slot + 1;
     }
@@ -269,7 +313,7 @@ export default function ObstacleStream() {
       mesh.count = count;
       mesh.instanceMatrix.needsUpdate = true;
       if (k < HOSTILE_COUNT) {
-        const outline = meshes[HOSTILE_COUNT + k];
+        const outline = meshes[OUTLINE_BASE + k];
         outline.count = count;
         outline.instanceMatrix.needsUpdate = true;
       }
