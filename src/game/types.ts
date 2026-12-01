@@ -189,3 +189,79 @@ export interface Runner {
   boostRemainingS: number;
   bank: number;
 }
+// Obstacle and stream contract (Phase 5.2)
+
+export type ObstacleKind = "asteroid" | "satellite" | "debris";
+
+/** One pooled obstacle instance in ship-relative corridor coordinates. */
+export interface ObstacleRecord {
+  /** Stable instance id, never reused while the instance is alive. */
+  id: number;
+  kind: ObstacleKind;
+  /** Lateral position, corridor half width 6. */
+  x: number;
+  /** Vertical position, corridor half height 4. */
+  y: number;
+  /** Forward-relative position: negative is ahead, 0 is the ship plane. */
+  z: number;
+  /** Bounding sphere radius in corridor units. */
+  radius: number;
+  /** Fixed random orientation in radians for visual variety. */
+  yaw: number;
+  /** Fixed random tumble rate in radians per second. */
+  spin: number;
+  /** Distance reading when this instance was spawned, for respawn logic. */
+  spawnDistance: number;
+}
+
+/** Coalesced result of one collision sweep. At most one hit per tick. */
+export interface HitEvent {
+  kind: "hit";
+  obstacleId: number;
+  /** Corridor distance at which the hit occurred. */
+  distance: number;
+}
+
+// Phase 5.2 shared simulation shapes: stream state and collision motion.
+// Owned here per the single shared-shape rule; module implementations import these.
+
+/** Mutable stream state. `pool` holds every record ever used, the live ones
+ *  occupy `active[0, activeCount)`, and `free` is the LIFO free list that
+ *  feeds the next row. */
+export interface StreamState {
+  /** Seed this stream was last reset with. */
+  seed: number;
+  /** mulberry32 state; all randomness flows through it. */
+  rngState: number;
+  /** Path distance at which the next row will be generated. */
+  nextRowDistance: number;
+  /** Distance observed by the previous advanceStream call. */
+  lastDistance: number;
+  /** Live prefix length of `active`. */
+  activeCount: number;
+  /** Next obstacle id to hand out. */
+  idCounter: number;
+  /** Fixed pool of POOL_CAPACITY records; never grows or shrinks. */
+  pool: ObstacleRecord[];
+  /** Live references in [0, activeCount); slots beyond hold stale refs. */
+  active: ObstacleRecord[];
+  /** Free list of records available to the next generated row. */
+  free: ObstacleRecord[];
+  /** True when the most recent generated row blocked two columns. */
+  previousRowBlockedTwo: boolean;
+}
+
+/** Ship and obstacle motion for a single simulation frame. */
+export interface FrameMotion {
+  /** Ship lateral start and end (x, y) during this frame; z stays 0. */
+  shipX0: number;
+  shipY0: number;
+  shipX1: number;
+  shipY1: number;
+  /** Obstacle z movement during this frame (positive, toward the ship). */
+  dz: number;
+  /** Runner distance at frame start, in corridor units. */
+  distance0: number;
+  /** Runner distance at frame end, usually distance0 + dz. */
+  distance1: number;
+}

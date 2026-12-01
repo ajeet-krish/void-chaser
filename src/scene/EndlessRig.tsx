@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import ShipModel from "./Ship";
-import { createRunner, stepRunner, restart, RUNNER_TUNING } from "../game/runner";
+import { createRunner, stepRunner, restart, crash, RUNNER_TUNING } from "../game/runner";
+import { getStream, advanceStream, resetStream, activeObstacles } from "../game/stream";
+import { sweepFrame } from "../game/collision";
 import type { Runner, RunState, SteerIntent } from "../game/types";
 
 const FOV_BASE = 64;
@@ -25,6 +27,18 @@ const camPos = new THREE.Vector3(0, CAM_HEIGHT, CAM_BEHIND);
 const shipEuler = new THREE.Euler();
 const shipQuat = new THREE.Quaternion();
 const steerScratch: SteerIntent = { dx: 0, dy: 0 };
+const motionScratch = {
+  shipX0: 0,
+  shipY0: 0,
+  shipX1: 0,
+  shipY1: 0,
+  dz: 0,
+  distance0: 0,
+  distance1: 0,
+};
+let frameDist0 = 0;
+let frameX0 = 0;
+let frameY0 = 0;
 
 const TRACKED_KEYS = new Set([
   "KeyW",
@@ -65,6 +79,8 @@ export default function EndlessRig() {
   const lastFovRef = useRef<number | null>(null);
   const keys = useRef<Record<string, boolean>>({});
   const lastStateRef = useRef<RunState | null>(null);
+  const lastStateForResetRef = useRef<RunState>("ready");
+  const seedCounterRef = useRef(0);
   const [engineOn, setEngineOn] = useState(false);
   const groupRef = useRef<THREE.Group>(null);
   const { camera, controls } = useThree();
@@ -117,16 +133,50 @@ export default function EndlessRig() {
   }, []);
 
   useFrame((_, delta) => {
+    const dt = Number.isFinite(delta) && delta > 0 ? Math.min(delta, 0.1) : 0;
     const runner = getRunner();
-    const held = keys.current;
 
-    steerScratch.dx = axis(held.KeyA || held.ArrowLeft, held.KeyD || held.ArrowRight);
-    steerScratch.dy = axis(held.KeyS || held.ArrowDown, held.KeyW || held.ArrowUp);
-    stepRunner(runner, delta, steerScratch);
+    if (dt > 0) {
+      const streamState = getStream();
 
-    if (runner.state !== lastStateRef.current) {
-      lastStateRef.current = runner.state;
-      setEngineOn(runner.state === "flying" || runner.state === "crashed");
+      if (runner.state === "ready" && lastStateForResetRef.current !== "ready") {
+        resetStream(
+          ((Date.now() & 0xffffffff) ^ ((seedCounterRef.current++) * 0x9e3779b1)) >>> 0
+        );
+      }
+      lastStateForResetRef.current = runner.state;
+
+      const held = keys.current;
+      frameDist0 = runner.distance;
+      frameX0 = runner.lateralX;
+      frameY0 = runner.lateralY;
+
+      steerScratch.dx = axis(held.KeyA || held.ArrowLeft, held.KeyD || held.ArrowRight);
+      steerScratch.dy = axis(held.KeyS || held.ArrowDown, held.KeyW || held.ArrowUp);
+      stepRunner(runner, dt, steerScratch);
+
+      if (runner.state !== lastStateRef.current) {
+        lastStateRef.current = runner.state;
+        setEngineOn(runner.state === "flying" || runner.state === "crashed");
+      }
+
+      if (runner.state === "flying" && frameDist0 !== runner.distance) {
+        motionScratch.shipX0 = frameX0;
+        motionScratch.shipY0 = frameY0;
+        motionScratch.shipX1 = runner.lateralX;
+        motionScratch.shipY1 = runner.lateralY;
+        motionScratch.dz = runner.distance - frameDist0;
+        motionScratch.distance0 = frameDist0;
+        motionScratch.distance1 = runner.distance;
+        const hit = sweepFrame(
+          activeObstacles(streamState),
+          motionScratch,
+          streamState.activeCount
+        );
+        if (hit !== null) crash(runner);
+      }
+
+      advanceStream(streamState, runner);
     }
 
     const group = groupRef.current;
@@ -143,7 +193,7 @@ export default function EndlessRig() {
 
     camTarget.set(runner.lateralX, runner.lateralY, -LOOK_AHEAD);
     camPosTarget.set(runner.lateralX, runner.lateralY + CAM_HEIGHT, CAM_BEHIND);
-    camPos.lerp(camPosTarget, 1 - Math.exp(-CAM_DAMP * delta));
+    camPos.lerp(camPosTarget, 1 - Math.exp(-CAM_DAMP * dt));
     camera.position.copy(camPos);
     camera.lookAt(camTarget);
     if (controls) {

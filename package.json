@@ -5,7 +5,8 @@
   "scripts": {
     "build": "next build",
     "start": "next start",
-    "dev": "next dev"
+    "dev": "next dev",
+    "test": "vitest run"
   },
   "dependencies": {
     "@react-three/drei": "10.0.0",
@@ -23,6 +24,7 @@
     "@types/react": "19.0.2",
     "@types/react-dom": "19.0.2",
     "@types/three": "0.170.0",
-    "typescript": "5.7.2"
+    "typescript": "5.7.2",
+    "vitest": "^3.2.4"
   }
 }

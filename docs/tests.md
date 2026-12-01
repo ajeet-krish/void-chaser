@@ -70,3 +70,49 @@ Re-run of the harness after amending the two assertions identified above: **21/2
 | T4 | speed and runT frame-rate independence asserted to 1e-9 (observed deltas ~1e-13); distance frame-rate independence at 0.15% relative tolerance at the 10 s horizon (observed 0.1256%) | speed and runT are pure functions of accumulated time, so they are frame-rate independent to floating-point noise. distance accumulates as a right-endpoint Riemann sum with O(dt) truncation: the dt=0.1 sum overshoots the dt=0.01 sum by ~(0.1-0.01)/2 * (f(10)-f(0)) = 0.3683, matching the observed 0.36813. The prior 0.1% threshold sat below this term; 0.15% documents what the integrator actually guarantees at 10 s (the relative gap shrinks toward ~0.03% at 100 s). |
 
 Handoff to Phase 5.2 (vitest invariants): encode `speed <= SPEED_MAX` (never exceeds, with strict `<` checked at a representable horizon), distance frame-rate independence at 0.15% relative tolerance at 10 s (documenting the O(dt) right-endpoint term), and the ramp closed-form `speed(t) = SPEED_MAX - (SPEED_MAX - SPEED_START) * exp(-t / SPEED_TAU_S)` within 1e-9 absolute.
+
+## 2026-12-01 - Phase 5.2: Test Report
+
+Source SHA: 70f6d5497b22ae22e91a175b0fd585927f17b013 (HEAD, commit includes clean tracked runner.ts d3a7f28589afbda43d4df965aed830174926b122). Working-tree state at test time: stream.ts 6cc33839e9b98da50a05ee8a30a46ba7940c1345 and collision.ts b5a72757a4ad378eefa0a2b3964ec75d815bd442 are new untracked Phase 5.2 modules, types.ts 063dc1ecc5bcf34abb0c74be19886a878e7700df carries the uncommitted obstacle type additions.
+
+Suites added (only files under src/game/, no production module touched): runner.test.ts (13 cases), stream.test.ts (8 cases), collision.test.ts (7 cases). Commands: `npx vitest run` exit 0, 28/28 pass; `npx tsc --noEmit` exit 0.
+
+| Test | Verdict | Notes |
+|------|---------|-------|
+| 1 Auto-start ready to flying, distance > 0 | PASS | first 0.05 s step: state flying, distance 1.2523110552895256, speed 25.046221105790508 equals closed form exactly (diff 0) |
+| 2 Ramp closed form at 50 s within 1e-9, never exceeds SPEED_MAX | PASS | speed 51.3993225161726 vs closed form diff 0; runT 49.99999999999862 (|dT| 1.38e-12); maxSpeed 51.3993 over 5000 steps, 0 exceedances |
+| 2b Strict < SPEED_MAX at 1000 s | PASS | speed 61.99999999948614, gap 5.138574010743469e-10 in (4e-10, 1e-8), 0 steps at or above 62; strict < deliberately not asserted beyond ~1450 s (gap rounds below ulp(62)) |
+| 3 Frame-rate independence 1000x0.01 vs 100x0.1 | PASS | runT delta 1.49e-13, speed delta 1.07e-13 (both < 1e-9); distance 292.66607909573304 vs 293.03420698928505, rel 0.125626% < 0.15% (O(dt) right-endpoint term) |
+| 4 Corridor clamps exact at +/-6, +/-4 | PASS | 4 cases x 60 s, final values exactly 6, -6, 4, -4; no step ever left the box |
+| 4b Steering reaches 95% of LAT_SPEED in 1 s | PASS | latVelX 19.974547323973205 >= 19 after 1 s (target 20) |
+| 4c Bank sign and return to rest | PASS | rightward min bank +0.03046233697376109, max 0.6999999973358821 <= 0.7; leftward max -0.03046233697376109; after 3 s rest bank 5.867987700125951e-05, latVelX 4.12e-08 |
+| 5 Boost ratio 1.6 within 1e-6 | PASS | 80 boosted steps: per-window ratio 1.6, total ratio 1.6; boost clock 5.84e-15 after 4 s then exactly 0 one step later; repeated applyBoost does not stack |
+| 5b Crash freezes | PASS | byte-identical JSON across 50 post-crash steps; second crash() no-op |
+| 5c Restart zeroes run fields, keeps bestScore | PASS | all 11 run fields 0, state ready, bestScore 4242 preserved |
+| 5d Invalid dt no-op (NaN, Inf, -Inf, -1, 0) | PASS | JSON state byte-identical after each invalid step |
+| 5e 10,000 mixed-intent steps finite | PASS | state flying, runT 596.589, distance 38296.71110232665, speed 61.99998767409099 <= 62, all 11 numeric fields finite, |lateralX| 0.109 <= 6, |lateralY| 2.813 <= 4 |
+| 5f Non-finite corruption guard | PASS | injected distance NaN resets on next step: state ready, distance 0, bestScore 777 kept |
+| 6 Stream determinism (seed 12345, 200 ticks) | PASS | identical 1014-record sequences byte-for-byte; seed 987654321 produced 1088 records, diverged |
+| 7 Passability: <= 2 of 3 columns per row | PASS | 4000-tick run: 446 distinct rows observed, every per-tick and union group <= 2 columns, all x in COL_X |
+| 8 First hazard: no spawnDistance < 40 | PASS | min spawnDistance over 3000 ticks exactly 40 |
+| 9 Two-block discipline | PASS | 6000-tick run: 180 two-block rows (rule exercised); 0 rows with 2 blocks below distance 300; 0 adjacent two-block pairs over the 501-row complete order (breathers included) |
+| 10 Spacing bounds [15, 55] | PASS | 331 generated rows; all deltas after the initial-fill span in [17.079, 37.052] subset of [15, 55]; 0 violations |
+| 10b Late spacing wider than early | PASS | mean gap 17.5203 (rows spawned before runner distance 100) vs 36.0144 (after 3000), late > early |
+| 11 Bounded pool over 10,000 ticks | PASS | max live 7 <= 16; activeCount <= 64 and activeCount + free.length = 64 at every tick (0 violations); distance 29520.93 |
+| 12 Despawn behind z > 12 | PASS | max live z 11.988355267391853 <= 12 at all tick boundaries; first row observed spawning then gone by run end |
+| 13 Reset reseeds | PASS | pristine scalars (rngState = seed, nextRowDistance 40, idCounter 1, free 64, flag false) restored; first 50 ticks replay record-for-record identical after a 500-tick dirty run |
+| 14 Tunneling regression | PASS | endpoints outside for both hull spheres at both frame ends (1.7029 and 1.4116 vs sumR 1.4; 1.5811 and 2.8623 vs sumR 1.2); sweep hit id 42 at distance 100.58038475772933 in [100, 101.65] |
+| 15 Grazing miss | PASS | x 1.45 obstacle: sweepFrame null |
+| 16 Gap threading | PASS | obstacles at x -2 and +2, r 0.9: sweepFrame null |
+| 17 Earliest hit ordering | PASS | near (z -3.0) enters t 0.242 at distance 0.40, far (z -3.92) enters t 0.800 at distance 1.32; near wins in both array orders |
+| 18 Distance interpolation | PASS | tunneling hit in [100, 101.65]; overlap at frame start yields distance0 exactly (7); later contact yields larger distance; reused HitEvent confirmed by reference identity |
+| 19 Non-finite obstacle fields | PASS | NaN x/y/z/radius/id and negative radius each return null without throwing; mixed array still hits the valid obstacle (id 99); NaN/Inf motion fields short-circuit to null |
+| 20 Ship lateral motion | PASS | both discrete endpoints of the x 0 to 3 segment outside both spheres; static frame null; swept frame hits id 5 at distance 100.634 |
+| `npx tsc --noEmit` | PASS | exit 0 |
+| Mutation sanity (scratch copies only) | PASS | 4 seeded bugs in copies caught by 8 test failures: corridor half-width 6 changed to 100 (clamp test), gap upper clamp removed (spacing test), first hazard row start 40 changed to 0 (first-hazard, spacing, despawn tests), sweep entry window tEnter > 1 relaxed to tEnter > 0 (tunneling, earliest, interpolation, ship-motion tests) |
+
+Coverage summary: 28 cases across the 20 required items, 28 PASS, 0 FAIL. Runner: auto-start, closed-form ramp, speed ceiling, strict gap at representable horizon, frame-rate independence, corridor clamps, steering response, bank sign and decay, boost ratio and expiry, crash freeze, restart with bestScore, invalid dt no-op, mixed-step finiteness, corruption guard. Stream: determinism and seed divergence, passability union plus per-tick snapshots, first-hazard floor, two-block placement and adjacency over the complete row order including breathers, spacing bounds and speed-driven widening, pool capacity and free-list conservation, despawn at tick boundaries, reset replay. Collision: worked tunneling example with explicit endpoint disproof, grazing and threading nulls, earliest-hit ordering independent of array order, distance interpolation bounds and monotonicity, non-finite and negative-field skipping, ship lateral sweep with both endpoints clear. Invariants exercised: speed <= SPEED_MAX, activeCount + free.length = POOL_CAPACITY, z <= DESPAWN_BEHIND, per-row column occupancy <= 2, gaps within [GAP_MIN, GAP_MAX]. No production bug was found; the only files changed by this phase's testing are the three new test files and this docs/tests.md section.
+
+Test-design notes (not production defects): (a) activeObstacles returns the fixed POOL_CAPACITY-slot array, so live-count assertions use the documented [0, activeCount) prefix rather than array.length, which is always 64; (b) the first advanceStream fills the horizon atomically (rows at 40, ~56, ~72, ~88 in one call), so the spacing test exempts that single multi-gap span alongside the 0 to 40 pre-roll, and every later delta is exactly one generated gap; (c) the early-spacing window is rows with spawnDistance < 100 + HORIZON, which is exactly the set generated while the runner distance was below 100 given the ~90 unit generation horizon.
+
+API-driven test updates (2026-12-01, coordinated signature changes only, no assertion changes): FrameMotion import moved from collision.ts to types.ts, sweepFrame call sites gained the required count argument (fixture array lengths), StreamState import moved from stream.ts to types.ts; `npx vitest run` exit 0 (28/28), `npx tsc --noEmit` exit 0.

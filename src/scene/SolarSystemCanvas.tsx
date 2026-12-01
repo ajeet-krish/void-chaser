@@ -8,16 +8,14 @@ import * as THREE from "three";
 import { BODIES } from "../game/system";
 import { gameStore, tickGame, useGame } from "../game/store";
 import Planet from "./Planet";
-import SatelliteField from "./SatelliteField";
-import DebrisField from "./DebrisField";
 import EndlessRig from "./EndlessRig";
+import ObstacleStream from "./ObstacleStream";
 import SpaceObjects from "./SpaceObjects";
-import { TextureManager, makeGlowTexture } from "../lib/textures";
+import { TextureManager } from "../lib/textures";
 import {
   heliocentricScenePosition,
   applyFloatingOrigin,
 } from "../lib/scale";
-import type { SatelliteRecord, DebrisFieldDef } from "../game/types";
 
 type BodyDefLike = (typeof BODIES)[number];
 
@@ -134,18 +132,6 @@ function SceneGraph({ onSelectObject }: { onSelectObject?: (label: string) => vo
           parentPosition={body.id === "moon" ? earthPosition : undefined}
         />
       ))}
-      <SatelliteField
-        onSelect={(record: SatelliteRecord) => {
-          onSelectObject?.(record.name);
-          gameStore.set({ hoverId: record.id });
-        }}
-        selectedId={snapshot.hoverId}
-      />
-      <DebrisField
-        onSelectField={(field: DebrisFieldDef) => {
-          onSelectObject?.(field.name);
-        }}
-      />
     </group>
   );
 }
@@ -170,6 +156,7 @@ export default function SolarSystemCanvas({
       <Stars radius={400} depth={60} count={2500} factor={3} fade speed={0.2} />
       <Clock />
       <EndlessRig />
+      <ObstacleStream />
       <SceneGraph onSelectObject={onSelectObject} />
       <SpaceObjects onSelectObject={onSelectObject} />
       <OrbitControls
