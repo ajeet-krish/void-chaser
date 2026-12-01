@@ -289,3 +289,43 @@ export interface FrameMotion {
   /** Runner distance at frame end, usually distance0 + dz. */
   distance1: number;
 }
+// Stage contract (Phase 5.7 Galaxy Atlas)
+
+/** How a galaxy's sky is composed by the SpaceBackdrop painter. */
+export type GalaxyComposition = "spiral" | "ring" | "dustlane" | "twin";
+
+/** Named hex colors for one galaxy's sky. */
+export interface StagePalette {
+  /** Deepest background fill. */
+  base: string;
+  /** Three nebula cloud colors, from faintest to most saturated. */
+  clouds: [string, string, string];
+  /** Bright core glow color. */
+  core: string;
+  /** Spiral arm or ring dot color. */
+  arm: string;
+  /** Star dot tint used for most stars. */
+  starTint: string;
+}
+
+/** One galaxy in the endless run. Distances are corridor units. */
+export interface StageConfig {
+  id: string;
+  name: string;
+  /** Seed for the deterministic sky painter. */
+  seed: number;
+  /** Distance at which this galaxy becomes current. Monotonic across the catalog. */
+  milestoneDistance: number;
+  composition: GalaxyComposition;
+  palette: StagePalette;
+}
+
+/** Live stage progression state, shared by backdrop, HUD and the rig. */
+export interface StageState {
+  /** Index into the stage catalog. */
+  index: number;
+  /** Previous index during a transition, equals index when settled. */
+  prevIndex: number;
+  /** Seconds elapsed in the current transition. */
+  transitionT: number;
+}

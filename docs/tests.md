@@ -293,3 +293,105 @@ Mutation sanity: 9/9 seeded defects were caught by the updated tests; every muta
 ### Coverage Summary
 
 44 cases across 4 suites, 44 PASS, 0 FAIL (up from 40 with 4 round-2 drift failures). New coverage: shield lifecycle (create/restart/snapshot, single-consumption absorb, flying-only collect, recharge), SPEED_START round-2 pin, breather-only shield dressing with 12-row cooldown verified through generated-row index mapping, one-pickup-per-breather-row XOR, rowsSinceShield/rowsSinceBoost increment-site and reset semantics, probabilistic coin dressing fraction band with exact per-dressed-row rules retained, GAP_MIN clamp absorption of the 10.8-unit slow-start gap, 6-kind isHostile classification, rowsSinceShield in reset scalars. Integrations: determinism, passability, first-hazard, two-block, spacing bounds, pool bound 36, despawn, reset, record removal, collision (7) and score (7) suites all re-run green with the round-2 production changes in place. Invariants exercised: speed <= SPEED_MAX and closed-form ramp with SPEED_START 18, distance closed form vs both step sizes, activeCount + free.length = POOL_CAPACITY, live <= 36, z <= DESPAWN_BEHIND, per-row columns <= 2, gaps within [15, 55] with clamp pin at 15, shield row cadence >= 12, dressed fraction in [0.25, 0.65], boost spacing >= 8 * GAP_MIN, score = floor(distance) + 10 * coins. One production bug reported (shield absorb re-hit, EndlessRig.tsx) and two advisories noted; no production module was modified by this phase, and this docs/tests.md section is appended only.
+
+## 2026-12-01 - Phase 5.7 A1 stage tests
+
+Test file only: `src/game/stages.test.ts` (new, 21 cases). No production module was modified; `src/game/stages.ts` SHA-256 `3493ade232e5e8600d18359c260c61b04c41bc3d550c077da4bedd5ebc239a3c` verified identical before and after the mutation run. Because `stages.ts` is untracked in git, the mutation harness kept its own pristine backup and SHA-verified the final restore.
+
+Isolation approach: `stages.ts` holds module-level singleton state (`stageSingleton` + `lastRunT`), so every test calls `freshGame()` (`vi.resetModules()` + dynamic import of both `stages.ts` and `runner.ts`), the same pattern `score.test.ts` uses. Runner driving: real `createRunner()` runners with `r.distance` / `r.runT` set directly (stated approach) because `stepRunner`'s ramp cannot reach milestone distances exactly within a reasonable tick budget; `r.runT` advances alongside every `advanceStages` call so the `r.runT < lastRunT` restart guard behaves as in production.
+
+### Tests Written
+
+| Test Name | Type | What It Tests |
+|-----------|------|---------------|
+| catalog: 4 entries, pinned ids/milestones | unit | exactly 4 entries, ids [violet-drift, emerald-reach, ember-wastes, ice-hollow], milestones [0, 2500, 5500, 9000], STAGE_TRANSITION_S = 4 |
+| catalog: milestones strictly increasing from 0 | unit | ms[0] === 0 and each milestone > previous |
+| catalog: ids unique and non-empty | unit | Set size 4 |
+| catalog: compositions in allowed set | unit | all in {spiral, ring, dustlane, twin}, all four used |
+| catalog: palette hex integrity | unit | base/core/arm/starTint are strings matching ^#[0-9A-Fa-f]{6}$; clouds is an array of length 3 of hex strings |
+| catalog: seeds distinct finite numbers | unit | typeof number, Number.isFinite, Set size 4 |
+| stageIndexAt boundary mapping | unit | 0/2499 -> 0, 2500/5499 -> 1, 5500 -> 2, 9000/999999 -> 3 |
+| stageIndexAt non-finite/negative (verified actual behavior) | unit | -1, -1e9, NaN, +Infinity, -Infinity all -> 0 (negative falls through to lower clamp; non-finite hits documented Number.isFinite guard, so +Infinity returns 0 not 3; advanceStages guards distance first so this is unreachable in production flow) |
+| crossing 2500 starts transition | unit | fresh singleton is settled {0,0,4}, progress 0; crossing sets {index 1, prevIndex 0, transitionT 0} |
+| settle after 4 s of dt (32 x 0.125) | unit | {index 1, prevIndex 1, transitionT 4}, stageProgress 0 when settled, current/previous both emerald-reach |
+| float boundary 80 x 0.05 | unit | accumulates to transitionT 3.999999999999994 (< cap, still prevIndex 0, progress ~1); 81st tick settles to {1,1,4} progress 0 |
+| forward-only guard | unit | lowering distance across 5499/2500/100/0 never regresses index from 2; lowering to 0 mid-crossfade keeps {index 3, prevIndex 2} ticking to completion at stage 3 |
+| restart reset from mid-transition | unit | runner.restart(r) (runT -> 0, distance -> 0) then advanceStages -> settled {0,0,4}, progress 0, violet-drift |
+| restart reset from later settled stage | unit | same reset from settled stage 3 |
+| stageProgress 0 when settled | unit | fresh singleton and after a completed transition both return exactly 0 |
+| stageProgress ramp in (0,1) | unit | 31 ticks of 0.125 after cross: every sample strictly in (0,1), strictly increasing, last sample 0.96875, transitionT 3.875, prevIndex still 0 |
+| stageProgress clamp to 1 | unit | direct state write with prevIndex != index: transitionT == cap -> 1, cap+55 -> 1 (clamped), 0 -> 0 (white-box; advanceStages settles in the same call that reaches the cap, so progress 1 is unreachable in normal flow) |
+| determinism | integration | identical scripted distance/dt sequence (162 steps: boundary approach, crossing, 2 s partial crossfade, re-cross while in flight, settle, forward-only dip, restart, multi-stage jump, 81-tick settle) from two fresh games yields byte-identical checkpoint trajectories; script sanity: all 4 stages visited, crossfades and restart observed, final checkpoint pinned |
+| non-finite dt guard | unit | NaN, +/-Infinity, 0, -1 dt leave {index 1, prevIndex 0, transitionT 0.05} and progress 0.0125 unchanged; next valid tick resumes |
+| non-finite distance guard | unit | NaN and Infinity distance leave state unchanged; restoring finite distance resumes the same in-flight transition |
+| snapshot consumers | unit | currentStage/previousStage are reference-equal to STAGE_CATALOG[state index] across fresh state, every mid-crossfade and settled pair for milestones 2500/5500/9000; out-of-range indices clamp (index 99 -> ice-hollow, prevIndex -5 -> violet-drift), never undefined |
+
+### Test Results
+
+```
+ RUN  v3.2.7 /Users/ajeet/Projects/Hackathons/launch-lab-3d
+  ✓ src/game/collision.test.ts (7 tests)
+  ✓ src/game/score.test.ts (7 tests)
+  ✓ src/game/runner.test.ts (17 tests)
+  ✓ src/game/stages.test.ts (21 tests)
+  ✓ src/game/stream.test.ts (13 tests)
+  Test Files  5 passed (5)
+       Tests  65 passed (65)
+npx vitest run exit 0
+npx tsc --noEmit exit 0
+```
+
+### Evidence Artifacts
+
+| Artifact Type | Command / Capture Method | Result Summary | Source SHA |
+|---------------|--------------------------|----------------|------------|
+| Full suite | `npx vitest run` | exit 0; "Test Files 5 passed (5), Tests 65 passed (65)" (44 baseline + 21 new) | HEAD 59742eb42c7cc214c120fbe7bb6e35f76c661bf1; stages.ts 3493ade232e5e8600d18359c260c61b04c41bc3d550c077da4bedd5ebc239a3c |
+| Per-test listing | `npx vitest run src/game/stages.test.ts --reporter=verbose` | exit 0; 21 checkmarks, 0 failures; suite 43-56 ms | same as above |
+| Type gate | `npx tsc --noEmit` | exit 0, no output (5 test files type-check under strict mode) | same as above |
+| Invariant (sim cadence) | forward-only loop inside the transition suite: index asserted == 2 after distance lowered to 5499, 2500, 100, 0, plus mid-crossfade {index 3, prevIndex 2} preserved while distance 0 | 0 regressions; settled state {2,2,4} held after all four drops | stages.ts 3493ade232e5e |
+| Invariant (progress bounds + monotonicity) | 31-tick ramp loop in the stageProgress suite | every sample in (0,1), strictly increasing, last = 0.96875 = 3.875/4 exactly | stages.ts 3493ade232e5e |
+| Determinism invariant | two fresh `freshGame()` instances driven by the same 162-step script, checkpoints deep-compared | trajectories byte-identical; script visited all 4 stages, observed crossfades and a restart, final checkpoint exactly {3,3,4,progress 0,ice-hollow} | stages.ts 3493ade232e5e |
+| Mutation sanity (backup + restore, SHA-verified) | 7 in-place mutations of stages.ts, targeted suite run each time, pristine backup restored | 7/7 CAUGHT: boundary `>=` -> `>` (12 failed), forward guard `>` -> `>=` (9 failed), restart condition removed (3 failed), settled short-circuit removed (6 failed), settle branch removed (6 failed), currentStage clamp removed (1 failed), palette hex -> "red" (1 failed); final stages.ts SHA matches pristine: true | production SHA identical after restore |
+
+### Per-Test Results
+
+| Test | Verdict | Duration | Notes |
+|------|---------|----------|-------|
+| catalog: 4 entries, pinned ids/milestones | PASS | 10 ms | [0,2500,5500,9000] exact, TRANSITION_S 4 |
+| catalog: milestones strictly increasing from 0 | PASS | 1 ms | 4 comparisons |
+| catalog: ids unique and non-empty | PASS | 1 ms | Set size 4 |
+| catalog: compositions in allowed set | PASS | 0 ms | all four compositions used |
+| catalog: palette hex integrity | PASS | 1 ms | 16 scalar colors + 12 clouds all match ^#[0-9A-Fa-f]{6}$ |
+| catalog: seeds distinct finite numbers | PASS | 0 ms | seeds 0x51e71, 0xe3e9a1, 0xe8be1, 0x1ce801 distinct |
+| stageIndexAt boundary mapping | PASS | 1 ms | all 8 boundary values as specified |
+| stageIndexAt non-finite/negative | PASS | 0 ms | -1/-1e9/NaN/+Inf/-Inf all return 0, verified against production |
+| crossing 2500 starts transition | PASS | 1 ms | {index 1, prevIndex 0, transitionT 0} exact |
+| settle after 4 s of dt (32 x 0.125) | PASS | 1 ms | {1,1,4}, stageProgress 0 at settle (see spec conflict below) |
+| float boundary 80 x 0.05 | PASS | 1 ms | transitionT 3.999999999999994 after 80 ticks, settle on tick 81 (spec's "80 x 0.05 settles" is off by one tick) |
+| forward-only guard | PASS | 1 ms | 4 settled drops + 1 mid-crossfade drop, 0 index regressions |
+| restart reset from mid-transition | PASS | 1 ms | {0,0,4}, progress 0, violet-drift |
+| restart reset from later settled stage | PASS | 0 ms | reset from stage 3 to stage 0 |
+| stageProgress 0 when settled | PASS | 1 ms | exact 0 both fresh and post-transition |
+| stageProgress ramp in (0,1) | PASS | 1 ms | 31 samples strictly increasing in (0,1), last 0.96875 |
+| stageProgress clamp to 1 | PASS | 0 ms | white-box: cap -> 1, cap+55 -> 1, 0 -> 0 |
+| determinism | PASS | 1 ms | 162-step script, two fresh games, identical trajectories |
+| non-finite dt guard | PASS | 0 ms | 5 invalid dt values leave state byte-identical, next valid tick resumes |
+| non-finite distance guard | PASS | 0 ms | NaN/Infinity distance no-op, finite restore resumes |
+| snapshot consumers | PASS | 1 ms | reference identity at every stage and crossfade pair; clamps for index 99 / prevIndex -5 |
+| `npx vitest run` | PASS | 337 ms | exit 0, 65/65 |
+| `npx tsc --noEmit` | PASS | n/a | exit 0 |
+
+### Spec vs Production Findings (reported, no production change made)
+
+| # | Finding | Root Cause | Classification |
+|---|---------|-----------|----------------|
+| 1 | Task spec said "advancing 4s of dt (e.g. 80 x 0.05) settles"; actual production needs **81 ticks** of 0.05 | IEEE-754 accumulation: 80 additions of 0.05 sum to 3.999999999999994, which is < STAGE_TRANSITION_S (4), so `transitionT += dtS` never reaches the cap until the 81st tick. With 0.125 steps (32 x 0.125) the sum is exact and settles precisely at 4 s | Numeric edge, not a production bug: the transition completes one 0.05 s tick late at 20 Hz frame pacing (4.05 s vs 4.00 s wall time), imperceptible in the crossfade. Test asserts actual behavior (3.999999999999994 after 80 ticks, settle on 81) plus the exact-sum path at 0.125 |
+| 2 | Task spec required "settles (prevIndex === index === 1, **stageProgress 1**)"; actual `stageProgress()` returns **0** when settled | `stageProgress` short-circuits to 0 whenever `prevIndex === index` (documented: "0 while settled"), and `advanceStages` sets `prevIndex = index` in the same call that clamps `transitionT` to the cap, so progress 1 is transiently unobservable through the public API | Spec contradiction: requirement 3's "stageProgress 1" conflicts with requirement 5's "0 when settled". Production implements requirement 5. Test asserts `transitionT === STAGE_TRANSITION_S` (the completion signal) + `stageProgress() === 0` at settle, and covers "exactly 1 at/after STAGE_TRANSITION_S" via white-box state write (the documented clamp) |
+| 3 | `stageIndexAt(+Infinity)` returns 0, not 3 | The `Number.isFinite` guard runs before the milestone scan, so +Infinity never reaches the scan | Documented behavior ("Non-finite input returns 0"), unreachable from `advanceStages` (guards non-finite distance first). Asserted as-is |
+| 4 | Advisory (deliberately not asserted): `lastRunT` transiently poisoned by a NaN `r.runT` | `advanceStages` guards `dtS` and `r.distance` for finiteness but not `r.runT`; `lastRunT = r.runT` would store NaN, and `runT < NaN` is always false, so a restart landing in exactly that window would miss its one reset (recovered on the next call since `lastRunT` is overwritten with a finite runT) | Unreachable in production: `stepRunner` runs before `advanceStages` in EndlessRig and self-heals non-finite runs via `runIsFinite` -> `restart`, so `runT` is always finite when `advanceStages` sees it. Not asserted, so a future finiteness guard on `r.runT` will not break the suite; reported for orchestrator decision |
+
+### Coverage Summary
+
+21 new cases in 1 suite, 21 PASS, 0 FAIL; full suite now 65 cases across 5 suites, 65 PASS, 0 FAIL (up from 44). Coverage of the 8 required areas: catalog integrity (count, monotonic milestones from 0, unique ids, composition set, palette hex with 3-array clouds, distinct seeds); stageIndexAt (all boundary values plus negative/NaN/Infinity actual behavior); advanceStages transitions (cross, settle, forward-only guard under manual distance reduction, float boundary documented); restart reset (mid-transition and later-stage); stageProgress (settled 0, ramp in (0,1), clamp to 1); determinism (two fresh games, identical trajectories); non-finite guards (dt and distance); snapshot consumers (index-matched catalog entries, never undefined, out-of-range clamping). Integrations: the four prior suites (runner 17, stream 13, collision 7, score 7) re-run green unchanged; no prior tests were modified. Invariants exercised: forward-only stage index, progress in [0,1] with monotonic ramp, transitionT clamped to STAGE_TRANSITION_S, restart reset to settled stage 0, stage state determinism. Mutation sanity 7/7 with production SHA verified identical after restore. This section is appended only; the sole file added by this phase is `src/game/stages.test.ts`.
+
+Advisory follow-up (2026-12-01): added `expect(stages.STAGE_ACCENTS).toHaveLength(stages.STAGE_CATALOG.length)` to the catalog integrity suite so an index-alignment drift between STAGE_ACCENTS and STAGE_CATALOG (previously prose-only) fails the test instead of throwing a TypeError in useFrame; `npx vitest run` exit 0 (65/65), `npx tsc --noEmit` exit 0.

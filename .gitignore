@@ -3,3 +3,5 @@ node_modules/
 *.log
 *.tsbuildinfo
 .DS_Store
+# third-party asset packs (selected files are copied to public/models)
+assets/

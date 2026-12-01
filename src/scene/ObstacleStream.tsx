@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { getStream, activeObstacles, STREAM_TUNING } from "../game/stream";
+import { getStageState, stageProgress, stageAccent } from "../game/stages";
 
 const CAPACITY = STREAM_TUNING.POOL_CAPACITY;
 const GOLDEN_RATIO = 0.6180339887;
@@ -30,6 +31,30 @@ const SHIELD_ROLL_RATE = 1.0;
 const dummy = new THREE.Object3D();
 const dummyOutline = new THREE.Object3D();
 const tint = new THREE.Color();
+
+// Original declared hostile colors; material.color mutates, so the pristine
+// bases live here and every frame blends a copy toward the stage accent.
+const BASE_ASTEROID = "#9AA1AC";
+const BASE_SATELLITE = "#C2C8D2";
+const BASE_DEBRIS = "#8F7A66";
+const STAGE_TINT_MIX = 0.35;
+
+const baseAsteroid = new THREE.Color(BASE_ASTEROID);
+const baseSatellite = new THREE.Color(BASE_SATELLITE);
+const baseDebris = new THREE.Color(BASE_DEBRIS);
+const accentFrom = new THREE.Color();
+const accentTo = new THREE.Color();
+const stageAccentColor = new THREE.Color();
+const kindTarget = new THREE.Color();
+
+function tintHostile(
+  material: THREE.MeshStandardMaterial,
+  base: THREE.Color,
+  blend: number
+): void {
+  kindTarget.copy(base).lerp(stageAccentColor, STAGE_TINT_MIX);
+  material.color.lerp(kindTarget, blend);
+}
 
 function fillInstanceColors(mesh: THREE.InstancedMesh): void {
   for (let i = 0; i < CAPACITY; i++) {
@@ -159,9 +184,24 @@ export default function ObstacleStream() {
     colorsFilledRef.current = true;
   }, []);
 
-  useFrame((state) => {
+  useFrame((state, dt) => {
     const meshes = meshesRef.current;
     if (meshes.length !== MESH_COUNT) return;
+
+    const stageState = getStageState();
+    if (stageState.prevIndex === stageState.index) {
+      stageAccentColor.set(stageAccent(stageState.index).obstacle);
+    } else {
+      accentFrom.set(stageAccent(stageState.prevIndex).obstacle);
+      accentTo.set(stageAccent(stageState.index).obstacle);
+      stageAccentColor.copy(accentFrom).lerp(accentTo, stageProgress());
+    }
+    if (Number.isFinite(dt) && dt > 0) {
+      const blend = 1 - Math.exp(-6 * dt);
+      tintHostile(materials.asteroid, baseAsteroid, blend);
+      tintHostile(materials.satellite, baseSatellite, blend);
+      tintHostile(materials.debris, baseDebris, blend);
+    }
 
     const s = getStream();
     const list = activeObstacles(s);

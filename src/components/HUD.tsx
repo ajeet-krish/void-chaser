@@ -1,9 +1,10 @@
 "use client";
 
 import { Chakra_Petch, IBM_Plex_Mono } from "next/font/google";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RunnerSnapshot } from "../game/types";
 import { mainRunner, restart, RUNNER_TUNING, snapshotOf } from "../game/runner";
+import { currentStage, getStageState } from "../game/stages";
 
 const chakra = Chakra_Petch({
   subsets: ["latin"],
@@ -21,6 +22,7 @@ const plexMono = IBM_Plex_Mono({
 const REFRESH_MS = 100;
 const TICK_COUNT = 12;
 const PIP_COUNT = 10;
+const BANNER_MS = 3000;
 
 const STYLES = `
 .hud-layer {
@@ -301,6 +303,11 @@ const STYLES = `
 .hud-stat + .hud-stat {
   border-left: 1px solid var(--hud-line-faint);
 }
+.hud-farthest {
+  font-size: 12px;
+  color: var(--hud-steel);
+  font-variant-numeric: tabular-nums;
+}
 .hud-layer .hud-cta {
   min-height: 44px;
   padding: 0 28px;
@@ -326,6 +333,46 @@ const STYLES = `
   font-size: 11px;
   letter-spacing: 0.1em;
   color: var(--hud-steel);
+}
+.hud-stage-banner {
+  position: absolute;
+  top: 96px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-weight: 700;
+  font-size: 22px;
+  line-height: 1.2;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--hud-white);
+  text-shadow: 0 0 16px rgba(89, 224, 255, 0.42), 0 0 40px rgba(89, 224, 255, 0.16);
+  animation: hud-banner-cycle 3s ease-out both;
+}
+@keyframes hud-banner-cycle {
+  0% { opacity: 0; transform: translateY(-8px); }
+  12% { opacity: 1; transform: translateY(0); }
+  84% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(0); }
+}
+.hud-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.12) 45%, rgba(255,255,255,0) 72%);
+  animation: hud-flash-cycle 0.6s ease-out forwards;
+}
+@keyframes hud-flash-cycle {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-stage-banner { animation: none; opacity: 1; }
+  .hud-flash { animation: none; opacity: 0; }
+}
+@media (max-width: 720px) {
+  .hud-stage-banner { font-size: 16px; letter-spacing: 0.1em; }
 }
 @media (max-width: 720px) {
   .hud-score { top: 12px; }
@@ -425,6 +472,10 @@ function SpeedLadder({ speed }: { speed: number }) {
  */
 export default function HUD() {
   const [live, setLive] = useState<RunnerSnapshot>(() => snapshotOf(mainRunner()));
+  const [banner, setBanner] = useState<string | null>(null);
+  const [flash, setFlash] = useState(0);
+  const lastStageIndexRef = useRef(getStageState().index);
+  const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let frameId = 0;
@@ -435,10 +486,27 @@ export default function HUD() {
       if (now - lastTick < REFRESH_MS) return;
       lastTick = now;
       setLive(snapshotOf(mainRunner()));
+      const stageIndex = getStageState().index;
+      if (stageIndex !== lastStageIndexRef.current) {
+        lastStageIndexRef.current = stageIndex;
+        setBanner(currentStage().name);
+        setFlash((n) => n + 1);
+        if (bannerTimerRef.current !== null) clearTimeout(bannerTimerRef.current);
+        bannerTimerRef.current = setTimeout(() => {
+          bannerTimerRef.current = null;
+          setBanner(null);
+        }, BANNER_MS);
+      }
     };
 
     frameId = requestAnimationFrame(poll);
-    return () => cancelAnimationFrame(frameId);
+    return () => {
+      cancelAnimationFrame(frameId);
+      if (bannerTimerRef.current !== null) {
+        clearTimeout(bannerTimerRef.current);
+        bannerTimerRef.current = null;
+      }
+    };
   }, []);
 
   const relaunch = (): void => {
@@ -450,6 +518,7 @@ export default function HUD() {
   const distanceKm = groupThin(live.distance * RUNNER_TUNING.UNITS_PER_KM);
   const boostWidth = clamp01(live.boostRemainingS / RUNNER_TUNING.BOOST_DURATION_S) * 100;
   const newBest = live.score > 0 && live.score >= live.bestScore;
+  const stageIndex = getStageState().index;
 
   return (
     <div className={`hud-layer ${plexMono.className}`}>
@@ -474,6 +543,14 @@ export default function HUD() {
 
       <CoinRack coins={live.coins} shield={live.shield} />
       <SpeedLadder speed={live.speed} />
+
+      {banner !== null && (
+        <div key={banner} className={`hud-stage-banner ${chakra.className}`} role="status">
+          {`ENTERING ${banner}`}
+        </div>
+      )}
+
+      {flash > 0 && <div key={flash} className="hud-flash" aria-hidden="true" />}
 
       {live.state === "ready" && (
         <div className="hud-title">
@@ -500,6 +577,9 @@ export default function HUD() {
             <div className="hud-stat">{`${whole(live.coins)} coins`}</div>
             <div className="hud-stat">{whole(live.speed)}</div>
           </div>
+          {stageIndex > 0 && (
+            <div className="hud-farthest">{`farthest galaxy: ${currentStage().name}`}</div>
+          )}
           <button type="button" className={`hud-cta ${chakra.className}`} onClick={relaunch}>
             Fly again
           </button>

@@ -1,26 +1,22 @@
 "use client";
 
 // Backdrop is decorative atmosphere; the honesty panel already carries the parade and sky disclaimer.
+// Stage skies are seeded per galaxy, deterministic.
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 
-const VOID_COLOR = "#05060F";
-const NEBULA_INDIGO = "#241B4A";
-const NEBULA_VIOLET = "#4B2E86";
-const NEBULA_MAGENTA = "#7A3A78";
-const GALAXY_CORE_COLOR = "#D9CCFF";
-const GALAXY_ARM_COLOR = "#8E7BD8";
-const STAR_WHITE = "#EAF0FF";
-const STAR_PALE_BLUE = "#C8D8FF";
-const STAR_WARM = "#FFE3C4";
+import { mainRunner } from "../game/runner";
+import { STAGE_CATALOG, currentStage, getStageState, previousStage, stageProgress } from "../game/stages";
+import type { StageConfig } from "../game/types";
 
 const TEXTURE_WIDTH = 2048;
 const TEXTURE_HEIGHT = 1024;
-const TEXTURE_SEED = 0x5eed0a5c;
 const SPHERE_RADIUS = 12000;
 const SPHERE_WIDTH_SEGMENTS = 48;
 const SPHERE_HEIGHT_SEGMENTS = 32;
+const SKY_DRIFT_RATE = 0.000008;
 
 const NEBULA_BLOB_COUNT = 52;
 const NEBULA_BRIGHT_CORE_COUNT = 3;
@@ -41,16 +37,38 @@ const GALAXY_GLOW_RADIUS = 60;
 const GALAXY_SQUASH = 0.62;
 const GALAXY_TILT = -0.32;
 
+const RING_RADIUS_MIN = 150;
+const RING_RADIUS_MAX = 260;
+const RING_SCATTER = 34;
+const RING_DOT_COUNT = 1600;
+
+const DUSTLANE_BLOB_COUNT = 30;
+const DUSTLANE_SQUASH = 0.35;
+const DUSTLANE_BAND = 0.3;
+const DUSTLANE_CORE_X = 0.34;
+const DUSTLANE_GLOW_RADIUS = 84;
+const DUSTLANE_LANE_SIGMA = 70;
+const DUSTLANE_DOT_COUNT = 240;
+
+const TWIN_OFFSET = 180;
+const TWIN_CLUSTER_SIGMA = 70;
+const TWIN_DOT_COUNT = 1000;
+const TWIN_SECONDARY_SCALE = 0.8;
+
 const STAR_COUNT = 1800;
 
 const STAR_WHITE_SHARE = 0.78;
 const STAR_BLUE_SHARE = 0.9;
+const STAR_PALE_BLUE = "#C8D8FF";
+const STAR_WARM = "#FFE3C4";
 
 type Rgb = {
   r: number;
   g: number;
   b: number;
 };
+
+type SkyPalette = StageConfig["palette"];
 
 function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
@@ -109,15 +127,57 @@ function paintGlow(
   context.fill();
 }
 
+function paintCoreGlow(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  color: Rgb,
+  intensity = 1
+): void {
+  const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
+  gradient.addColorStop(0, rgba(color, 0.5 * intensity));
+  gradient.addColorStop(0.35, rgba(color, 0.16 * intensity));
+  gradient.addColorStop(1, rgba(color, 0));
+  context.fillStyle = gradient;
+  context.beginPath();
+  context.arc(x, y, radius, 0, Math.PI * 2);
+  context.fill();
+}
+
+function paintLaneGlow(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  color: Rgb,
+  alpha: number,
+  width: number
+): void {
+  const drawAt = (centerX: number): void => {
+    context.save();
+    context.translate(centerX, y);
+    context.scale(1, DUSTLANE_SQUASH);
+    paintGlow(context, 0, 0, radius, color, alpha);
+    context.restore();
+  };
+  drawAt(x);
+  if (x < radius) {
+    drawAt(x + width);
+  } else if (x > width - radius) {
+    drawAt(x - width);
+  }
+}
+
 function drawNebula(
   context: CanvasRenderingContext2D,
   rand: () => number,
   width: number,
-  height: number
+  height: number,
+  palette: SkyPalette
 ): void {
-  const palette = [hexToRgb(NEBULA_INDIGO), hexToRgb(NEBULA_VIOLET), hexToRgb(NEBULA_MAGENTA)];
-  const brightViolet = hexToRgb(NEBULA_VIOLET);
-  const brightMagenta = hexToRgb(NEBULA_MAGENTA);
+  const clouds = palette.clouds.map(hexToRgb);
+  const bright = clouds[2];
 
   context.globalCompositeOperation = "lighter";
   for (let i = 0; i < NEBULA_BLOB_COUNT; i += 1) {
@@ -125,15 +185,14 @@ function drawNebula(
     const y = rand() * height;
     const radius = NEBULA_RADIUS_MIN + rand() * NEBULA_RADIUS_SPAN;
     const alpha = NEBULA_ALPHA_MIN + rand() * NEBULA_ALPHA_SPAN;
-    const color = palette[Math.floor(rand() * palette.length)];
+    const color = clouds[i % clouds.length];
     paintGlow(context, x, y, radius, color, alpha);
   }
   for (let i = 0; i < NEBULA_BRIGHT_CORE_COUNT; i += 1) {
     const x = Math.pow(rand(), 1.6) * width * 0.34;
     const y = rand() * height;
     const radius = 60 + rand() * 80;
-    const color = i % 2 === 0 ? brightViolet : brightMagenta;
-    paintGlow(context, x, y, radius, color, 0.2);
+    paintGlow(context, x, y, radius, bright, 0.2);
   }
   context.globalCompositeOperation = "source-over";
 }
@@ -142,12 +201,13 @@ function drawSpiralGalaxy(
   context: CanvasRenderingContext2D,
   rand: () => number,
   width: number,
-  height: number
+  height: number,
+  palette: SkyPalette
 ): void {
   const centerX = width * GALAXY_CENTER_X;
   const centerY = height * GALAXY_CENTER_Y;
-  const core = hexToRgb(GALAXY_CORE_COLOR);
-  const arm = hexToRgb(GALAXY_ARM_COLOR);
+  const core = hexToRgb(palette.core);
+  const arm = hexToRgb(palette.arm);
   const gaussian = makeGaussian(rand);
   const maxRadius = GALAXY_R_BASE + GALAXY_THETA_MAX * GALAXY_R_PER_THETA;
   const cosTilt = Math.cos(GALAXY_TILT);
@@ -155,21 +215,7 @@ function drawSpiralGalaxy(
 
   context.globalCompositeOperation = "lighter";
 
-  const glow = context.createRadialGradient(
-    centerX,
-    centerY,
-    0,
-    centerX,
-    centerY,
-    GALAXY_GLOW_RADIUS
-  );
-  glow.addColorStop(0, rgba(core, 0.5));
-  glow.addColorStop(0.35, rgba(core, 0.16));
-  glow.addColorStop(1, rgba(core, 0));
-  context.fillStyle = glow;
-  context.beginPath();
-  context.arc(centerX, centerY, GALAXY_GLOW_RADIUS, 0, Math.PI * 2);
-  context.fill();
+  paintCoreGlow(context, centerX, centerY, GALAXY_GLOW_RADIUS, core);
 
   for (let i = 0; i < GALAXY_DOT_COUNT; i += 1) {
     const armIndex = i % GALAXY_ARM_COUNT;
@@ -195,6 +241,163 @@ function drawSpiralGalaxy(
   }
 
   context.globalCompositeOperation = "source-over";
+}
+
+function drawRingGalaxy(
+  context: CanvasRenderingContext2D,
+  rand: () => number,
+  width: number,
+  height: number,
+  palette: SkyPalette
+): void {
+  const centerX = width * GALAXY_CENTER_X;
+  const centerY = height * GALAXY_CENTER_Y;
+  const core = hexToRgb(palette.core);
+  const arm = hexToRgb(palette.arm);
+  const gaussian = makeGaussian(rand);
+  const midRadius = (RING_RADIUS_MIN + RING_RADIUS_MAX) / 2;
+  const radiusSpan = RING_RADIUS_MAX - RING_RADIUS_MIN;
+  const cosTilt = Math.cos(GALAXY_TILT);
+  const sinTilt = Math.sin(GALAXY_TILT);
+
+  context.globalCompositeOperation = "lighter";
+
+  paintCoreGlow(context, centerX, centerY, GALAXY_GLOW_RADIUS, core);
+
+  for (let i = 0; i < RING_DOT_COUNT; i += 1) {
+    const angle = rand() * Math.PI * 2;
+    const raw = midRadius + gaussian() * RING_SCATTER;
+    const radius = Math.min(RING_RADIUS_MAX, Math.max(RING_RADIUS_MIN, raw));
+    const localX = Math.cos(angle) * radius;
+    const localY = Math.sin(angle) * radius * GALAXY_SQUASH;
+    const x = centerX + localX * cosTilt - localY * sinTilt;
+    const y = centerY + localX * sinTilt + localY * cosTilt;
+    const t = (radius - RING_RADIUS_MIN) / radiusSpan;
+    const color = t < 0.5 ? lerpRgb(core, arm, t * 2) : arm;
+    const alpha = (0.85 - t * 0.6) * (0.45 + rand() * 0.55);
+    const size = 0.6 + rand() * 1.6;
+    context.fillStyle = rgba(color, alpha);
+    context.beginPath();
+    context.arc(x, y, size / 2, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  context.globalCompositeOperation = "source-over";
+}
+
+function drawDustlaneGalaxy(
+  context: CanvasRenderingContext2D,
+  rand: () => number,
+  width: number,
+  height: number,
+  palette: SkyPalette
+): void {
+  const core = hexToRgb(palette.core);
+  const arm = hexToRgb(palette.arm);
+  const clouds = palette.clouds.map(hexToRgb);
+  const gaussian = makeGaussian(rand);
+  const laneY = height * 0.5;
+
+  context.globalCompositeOperation = "lighter";
+
+  for (let i = 0; i < DUSTLANE_BLOB_COUNT; i += 1) {
+    const x = rand() * width;
+    const y = laneY + (rand() - 0.5) * height * DUSTLANE_BAND;
+    const radius = NEBULA_RADIUS_MIN + rand() * NEBULA_RADIUS_SPAN;
+    const alpha = NEBULA_ALPHA_MIN + rand() * NEBULA_ALPHA_SPAN;
+    const color = clouds[i % clouds.length];
+    paintLaneGlow(context, x, y, radius, color, alpha, width);
+  }
+
+  paintCoreGlow(context, width * DUSTLANE_CORE_X, laneY, DUSTLANE_GLOW_RADIUS, core);
+
+  for (let i = 0; i < DUSTLANE_DOT_COUNT; i += 1) {
+    const x = rand() * width;
+    const y = laneY + gaussian() * DUSTLANE_LANE_SIGMA;
+    const spread = Math.abs(gaussian());
+    const t = Math.min(spread * 0.5, 1);
+    const color = t < 0.5 ? lerpRgb(core, arm, t * 2) : arm;
+    const alpha = (0.9 - t * 0.6) * (0.45 + rand() * 0.55);
+    const size = 0.8 + rand() * 2;
+    paintStar(context, x, y, size / 2, color, alpha, width);
+  }
+
+  context.globalCompositeOperation = "source-over";
+}
+
+function drawTwinGalaxy(
+  context: CanvasRenderingContext2D,
+  rand: () => number,
+  width: number,
+  height: number,
+  palette: SkyPalette
+): void {
+  const centerX = width * GALAXY_CENTER_X;
+  const centerY = height * GALAXY_CENTER_Y;
+  const core = hexToRgb(palette.core);
+  const arm = hexToRgb(palette.arm);
+  const gaussian = makeGaussian(rand);
+  const leftX = centerX - TWIN_OFFSET / 2;
+  const rightX = centerX + TWIN_OFFSET / 2;
+
+  context.globalCompositeOperation = "lighter";
+
+  paintCoreGlow(context, leftX, centerY, GALAXY_GLOW_RADIUS, core);
+  paintCoreGlow(
+    context,
+    rightX,
+    centerY,
+    GALAXY_GLOW_RADIUS * TWIN_SECONDARY_SCALE,
+    core,
+    TWIN_SECONDARY_SCALE
+  );
+
+  const drawCluster = (clusterX: number, scale: number): void => {
+    for (let i = 0; i < TWIN_DOT_COUNT; i += 1) {
+      const spread = Math.abs(gaussian());
+      const radius = spread * TWIN_CLUSTER_SIGMA * scale;
+      const angle = rand() * Math.PI * 2;
+      const x = clusterX + Math.cos(angle) * radius;
+      const y = centerY + Math.sin(angle) * radius * GALAXY_SQUASH;
+      const t = Math.min(spread * 0.5, 1);
+      const color = t < 0.5 ? lerpRgb(core, arm, t * 2) : arm;
+      const alpha = (0.9 - t * 0.85) * (0.45 + rand() * 0.55) * scale;
+      const size = 0.6 + rand() * 1.6;
+      context.fillStyle = rgba(color, alpha);
+      context.beginPath();
+      context.arc(x, y, size / 2, 0, Math.PI * 2);
+      context.fill();
+    }
+  };
+
+  drawCluster(leftX, 1);
+  drawCluster(rightX, TWIN_SECONDARY_SCALE);
+
+  context.globalCompositeOperation = "source-over";
+}
+
+function drawSky(
+  context: CanvasRenderingContext2D,
+  rand: () => number,
+  width: number,
+  height: number,
+  stage: StageConfig
+): void {
+  switch (stage.composition) {
+    case "ring":
+      drawRingGalaxy(context, rand, width, height, stage.palette);
+      break;
+    case "dustlane":
+      drawDustlaneGalaxy(context, rand, width, height, stage.palette);
+      break;
+    case "twin":
+      drawTwinGalaxy(context, rand, width, height, stage.palette);
+      break;
+    case "spiral":
+    default:
+      drawSpiralGalaxy(context, rand, width, height, stage.palette);
+      break;
+  }
 }
 
 function paintStar(
@@ -225,9 +428,10 @@ function drawStarField(
   context: CanvasRenderingContext2D,
   rand: () => number,
   width: number,
-  height: number
+  height: number,
+  palette: SkyPalette
 ): void {
-  const white = hexToRgb(STAR_WHITE);
+  const tint = hexToRgb(palette.starTint);
   const paleBlue = hexToRgb(STAR_PALE_BLUE);
   const warm = hexToRgb(STAR_WARM);
 
@@ -237,7 +441,7 @@ function drawStarField(
     const radius = (0.5 + rand()) / 2;
     const alpha = 0.25 + rand() * 0.65;
     const roll = rand();
-    let color = white;
+    let color = tint;
     if (roll >= STAR_WHITE_SHARE && roll < STAR_BLUE_SHARE) {
       color = paleBlue;
     } else if (roll >= STAR_BLUE_SHARE) {
@@ -247,36 +451,143 @@ function drawStarField(
   }
 }
 
-function buildBackdropTexture(): THREE.CanvasTexture {
+function buildBackdropTexture(stage: StageConfig): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = TEXTURE_WIDTH;
   canvas.height = TEXTURE_HEIGHT;
   const context = canvas.getContext("2d");
   if (context) {
-    const rand = mulberry32(TEXTURE_SEED);
-    context.fillStyle = VOID_COLOR;
+    const rand = mulberry32(stage.seed);
+    context.fillStyle = stage.palette.base;
     context.fillRect(0, 0, TEXTURE_WIDTH, TEXTURE_HEIGHT);
-    drawNebula(context, rand, TEXTURE_WIDTH, TEXTURE_HEIGHT);
-    drawSpiralGalaxy(context, rand, TEXTURE_WIDTH, TEXTURE_HEIGHT);
-    drawStarField(context, rand, TEXTURE_WIDTH, TEXTURE_HEIGHT);
+    drawNebula(context, rand, TEXTURE_WIDTH, TEXTURE_HEIGHT, stage.palette);
+    drawSky(context, rand, TEXTURE_WIDTH, TEXTURE_HEIGHT, stage);
+    drawStarField(context, rand, TEXTURE_WIDTH, TEXTURE_HEIGHT, stage.palette);
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
   return texture;
 }
 
+const stageTextureCache = new Map<string, THREE.CanvasTexture>();
+
+function stageTexture(stage: StageConfig): THREE.CanvasTexture {
+  const cached = stageTextureCache.get(stage.id);
+  if (cached) {
+    return cached;
+  }
+  const built = buildBackdropTexture(stage);
+  stageTextureCache.set(stage.id, built);
+  return built;
+}
+
 export default function SpaceBackdrop() {
-  const texture = useMemo(() => buildBackdropTexture(), []);
+  const textures = useMemo(() => {
+    const built = new Map<string, THREE.CanvasTexture>();
+    for (const stage of STAGE_CATALOG) {
+      built.set(stage.id, stageTexture(stage));
+    }
+    return built;
+  }, []);
+
+  const sphereGeometry = useMemo(
+    () =>
+      new THREE.SphereGeometry(
+        SPHERE_RADIUS,
+        SPHERE_WIDTH_SEGMENTS,
+        SPHERE_HEIGHT_SEGMENTS
+      ),
+    []
+  );
+
+  const materials = useMemo(() => {
+    const fallback = textures.values().next().value ?? null;
+    const curr = new THREE.MeshBasicMaterial({
+      map: textures.get(currentStage().id) ?? fallback,
+      side: THREE.BackSide,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    });
+    const prev = new THREE.MeshBasicMaterial({
+      map: textures.get(previousStage().id) ?? fallback,
+      side: THREE.BackSide,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    });
+    return { curr, prev };
+  }, [textures]);
+
+  const prevMesh = useRef<THREE.Mesh>(null);
+  const lastCurrId = useRef<string | null>(null);
+  const lastPrevId = useRef<string | null>(null);
+
+  useFrame(() => {
+    const state = getStageState();
+    const progress = stageProgress();
+    const currConfig = currentStage();
+    const prevConfig = previousStage();
+    const settled = state.prevIndex === state.index || progress >= 1;
+
+    if (lastCurrId.current !== currConfig.id) {
+      const next = textures.get(currConfig.id);
+      if (next) {
+        materials.curr.map = next;
+      }
+      lastCurrId.current = currConfig.id;
+    }
+
+    if (settled) {
+      materials.curr.opacity = 1;
+      if (prevMesh.current) {
+        prevMesh.current.visible = false;
+      }
+    } else {
+      if (lastPrevId.current !== prevConfig.id) {
+        const next = textures.get(prevConfig.id);
+        if (next) {
+          materials.prev.map = next;
+        }
+        lastPrevId.current = prevConfig.id;
+      }
+      if (prevMesh.current) {
+        prevMesh.current.visible = true;
+      }
+      materials.prev.opacity = 1;
+      materials.curr.opacity = Number.isFinite(progress)
+        ? Math.min(1, Math.max(0, progress))
+        : 0;
+    }
+
+    const runner = mainRunner();
+    const drift = runner.distance * SKY_DRIFT_RATE;
+    if (Number.isFinite(drift)) {
+      if (materials.curr.map) {
+        materials.curr.map.offset.x = drift;
+      }
+      if (materials.prev.map) {
+        materials.prev.map.offset.x = drift;
+      }
+    }
+  });
 
   return (
-    <mesh renderOrder={-1} frustumCulled={false}>
-      <sphereGeometry args={[SPHERE_RADIUS, SPHERE_WIDTH_SEGMENTS, SPHERE_HEIGHT_SEGMENTS]} />
-      <meshBasicMaterial
-        map={texture}
-        side={THREE.BackSide}
-        depthWrite={false}
-        fog={false}
+    <group>
+      <mesh
+        ref={prevMesh}
+        geometry={sphereGeometry}
+        material={materials.prev}
+        renderOrder={-2}
+        frustumCulled={false}
       />
-    </mesh>
+      <mesh
+        geometry={sphereGeometry}
+        material={materials.curr}
+        renderOrder={-1}
+        frustumCulled={false}
+      />
+    </group>
   );
 }

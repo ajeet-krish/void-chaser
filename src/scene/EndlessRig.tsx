@@ -7,6 +7,7 @@ import ShipModel from "./Ship";
 import { mainRunner, stepRunner, restart, crash, collectCoin, collectShield, absorbHit, applyBoost, RUNNER_TUNING } from "../game/runner";
 import { getStream, advanceStream, resetStream, activeObstacles, isHostile, findById, removeRecord } from "../game/stream";
 import { sweepFrame } from "../game/collision";
+import { advanceStages, getStageState } from "../game/stages";
 import { loadBest, saveBest } from "../game/score";
 import type { Runner, RunState, SteerIntent } from "../game/types";
 
@@ -15,6 +16,8 @@ const FOV_SPREAD = 16;
 const FOV_BOOST_KICK = 6;
 const FOV_CAP = 86;
 const FOV_FLOOR = 60;
+const DIVE_KICK_S = 1.5;
+const DIVE_FOV = 10;
 const CAM_DAMP = 5;
 const LOOK_AHEAD = 6;
 const CAM_HEIGHT = 2.6;
@@ -229,6 +232,7 @@ export default function EndlessRig() {
       }
 
       advanceStream(streamState, runner);
+      advanceStages(runner, dt);
     }
 
     const group = groupRef.current;
@@ -269,7 +273,18 @@ export default function EndlessRig() {
       FOV_BASE +
       FOV_SPREAD * speed01 +
       (runner.boostRemainingS > 0 ? FOV_BOOST_KICK : 0);
-    fov = Math.max(FOV_FLOOR, Math.min(FOV_CAP, fov));
+
+    const stageState = getStageState();
+    const diveActive =
+      stageState.prevIndex !== stageState.index &&
+      Number.isFinite(stageState.transitionT) &&
+      stageState.transitionT < DIVE_KICK_S;
+    if (diveActive) {
+      fov += DIVE_FOV * (1 - stageState.transitionT / DIVE_KICK_S);
+    }
+
+    const fovMax = diveActive ? FOV_CAP + DIVE_FOV : FOV_CAP;
+    fov = Math.max(FOV_FLOOR, Math.min(fovMax, fov));
 
     const lastFov = lastFovRef.current;
     if (lastFov === null || Math.abs(fov - lastFov) > 0.01) {

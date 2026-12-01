@@ -4,6 +4,7 @@ import { useEffect, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { mainRunner, RUNNER_TUNING } from "../game/runner";
+import { getStageState, stageProgress, stageAccent } from "../game/stages";
 
 // Camera-local dust: every frame the group copies the camera transform, so the
 // field lives in eye space while the pinned ship lets the world stream past
@@ -24,11 +25,18 @@ const LINE_OPACITY_BASE = 0.10;
 const LINE_OPACITY_SPAN = 0.55;
 const OPACITY_EPSILON = 0.001;
 const LINE_COLOR = "#F2F6FF";
+// Warp-dive burst: during the first 1.5s of a stage transition the streaks
+// flare brighter and stretch longer, so crossing stages reads as a kick of warp.
+const DIVE_KICK_S = 1.5;
+const DIVE_OPACITY_BOOST = 0.9;
+const DIVE_TAIL_BOOST = 0.6;
 
 const streakX = new Float32Array(STREAKS);
 const streakY = new Float32Array(STREAKS);
 const streakZ = new Float32Array(STREAKS);
 const positionArray = new Float32Array(STREAKS * 12);
+const dustTargetColor = new THREE.Color();
+const dustNextColor = new THREE.Color();
 
 let frameBoost = false;
 let frameEffSpeed = 0;
@@ -38,6 +46,10 @@ let frameDt = 0;
 let frameAdvance = 0;
 let frameLineOpacity = 0;
 let lastLineOpacity = -1;
+let frameStagePrev = 0;
+let frameStageIndex = 0;
+let frameStageProgress = 0;
+let frameColorMix = 0;
 let loopIndex = 0;
 let loopX = 0;
 let loopY = 0;
@@ -125,12 +137,45 @@ export default function DustStreaks() {
       }
     }
 
-    frameLineOpacity = LINE_OPACITY_BASE + LINE_OPACITY_SPAN * frameSpeed01;
-    frameTail = TAIL_BASE + TAIL_SPAN * frameSpeed01;
+    // Stage state is read once per frame and shared by the dive burst and the
+    // tint blend below, so opacity and color agree on the same snapshot.
+    const stageState = getStageState();
+    frameStagePrev = stageState.prevIndex;
+    frameStageIndex = stageState.index;
+    const dive =
+      frameStagePrev !== frameStageIndex &&
+      Number.isFinite(stageState.transitionT) &&
+      stageState.transitionT < DIVE_KICK_S
+        ? 1 - stageState.transitionT / DIVE_KICK_S
+        : 0;
+
+    const baseOpacity = LINE_OPACITY_BASE + LINE_OPACITY_SPAN * frameSpeed01;
+    frameLineOpacity = Math.min(
+      baseOpacity * (1 + DIVE_OPACITY_BOOST * dive),
+      1,
+    );
+    frameTail =
+      (TAIL_BASE + TAIL_SPAN * frameSpeed01) * (1 + DIVE_TAIL_BOOST * dive);
 
     if (Math.abs(frameLineOpacity - lastLineOpacity) > OPACITY_EPSILON) {
       lineMaterial.opacity = frameLineOpacity;
       lastLineOpacity = frameLineOpacity;
+    }
+
+    // Dust tint runs every frame regardless of the opacity throttle: settled
+    // stages hold their accent, a transition blends previous toward current,
+    // and the material eases toward that target.
+    if (frameDt > 0) {
+      if (frameStagePrev === frameStageIndex) {
+        dustTargetColor.set(stageAccent(frameStageIndex).dust);
+      } else {
+        frameStageProgress = clamp01(stageProgress());
+        dustTargetColor.set(stageAccent(frameStagePrev).dust);
+        dustNextColor.set(stageAccent(frameStageIndex).dust);
+        dustTargetColor.lerp(dustNextColor, frameStageProgress);
+      }
+      frameColorMix = 1 - Math.exp(-6 * frameDt);
+      lineMaterial.color.lerp(dustTargetColor, frameColorMix);
     }
 
     group.position.copy(camera.position);
