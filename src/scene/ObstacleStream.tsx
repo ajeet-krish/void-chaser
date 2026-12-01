@@ -53,18 +53,18 @@ export default function ObstacleStream() {
   const materials = useMemo(
     () => ({
       asteroid: new THREE.MeshStandardMaterial({
-        color: "#8a8f98",
+        color: "#2E323A",
         flatShading: true,
         roughness: 0.95,
         metalness: 0.05,
       }),
       satellite: new THREE.MeshStandardMaterial({
-        color: "#b9c2cc",
+        color: "#454C58",
         roughness: 0.4,
         metalness: 0.7,
       }),
       debris: new THREE.MeshStandardMaterial({
-        color: "#a06a4a",
+        color: "#3E2A20",
         roughness: 0.8,
         metalness: 0.2,
       }),

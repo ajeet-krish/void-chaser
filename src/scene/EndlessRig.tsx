@@ -271,7 +271,7 @@ export default function EndlessRig() {
   });
 
   return (
-    <group ref={groupRef} scale={0.45}>
+    <group ref={groupRef} scale={0.75}>
       <ShipModel active={engineOn} />
     </group>
   );

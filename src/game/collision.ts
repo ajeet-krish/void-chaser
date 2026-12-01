@@ -1,9 +1,13 @@
 import type { ObstacleRecord, HitEvent, FrameMotion } from "./types";
 
 /**
- * Ship hull approximated by two spheres: the visual ship is about 4 units
- * long at scale 0.45. z is the offset from the ship group origin, which sits
- * at z = 0 with the nose toward -Z.
+ * Ship hull approximated by two spheres. The ship renders at scale 0.75, so
+ * the visual hull is about 6.7 units long, while these collision spheres span
+ * about 3.8 units. The hitbox is intentionally smaller than the visual hull
+ * (a forgiving hitbox, deliberate) so near misses read as survivors. z is the
+ * offset from the ship group origin, which sits at z = 0 with the nose toward
+ * -Z. Revisit these values only if playtests report deaths that look like
+ * clean misses or hits that look like clean misses.
  */
 export const SHIP_SPHERES: readonly { z: number; radius: number }[] = [
   { z: 0.6, radius: 1.0 }, // main hull, slightly behind center

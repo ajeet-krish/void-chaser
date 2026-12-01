@@ -14,8 +14,11 @@ const SolarSystemCanvas = dynamic(
 
 const APP_STYLE = `
 @media (min-width: 1101px) {
-  .sf-shell.sf-shell--console-closed {
-    grid-template-columns: 230px minmax(0, 1fr);
+  .sf-app .sf-shell {
+    grid-template-columns: minmax(0, 1fr) 330px;
+  }
+  .sf-app .sf-shell.sf-shell--console-closed {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .sf-console-btn {
@@ -33,6 +36,59 @@ const APP_STYLE = `
   cursor: pointer;
   transition: border-color 160ms ease, color 160ms ease;
 }
+.sf-app .sf-director-wrap {
+  overflow-y: auto;
+}
+.sf-console-credits {
+  margin-top: 12px;
+  border-top: 1px solid rgba(98, 114, 164, 0.35);
+  padding-top: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: #8fa0be;
+}
+.sf-console-credits summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: #8fa0be;
+  transition: color 160ms ease;
+}
+.sf-console-credits summary:hover {
+  color: #8be9fd;
+}
+.sf-console-credits summary:focus-visible {
+  outline: 2px solid #ffb86c;
+  outline-offset: 2px;
+}
+.sf-console-credits-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.sf-console-credits-item {
+  display: grid;
+  gap: 2px;
+}
+.sf-console-credits-key {
+  color: #8be9fd;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.sf-console-credits-credit {
+  color: #f4f7ff;
+  overflow-wrap: anywhere;
+}
+.sf-console-credits-license {
+  color: #8fa0be;
+}
 `;
 
 function formatKm(value: number): string {
@@ -41,8 +97,6 @@ function formatKm(value: number): string {
 }
 
 export default function StarfarerApp() {
-  const [reticleLabel, setReticleLabel] = useState<string | null>(null);
-  const [freeCamera, setFreeCamera] = useState(false);
   const [consoleOpen, setConsoleOpen] = useState(false);
 
   useEffect(() => {
@@ -79,40 +133,12 @@ export default function StarfarerApp() {
           consoleOpen ? "sf-shell" : "sf-shell sf-shell--console-closed"
         }
       >
-        <aside className="sf-nav" aria-label="Data and credits">
-          <details className="sf-credits">
-            <summary className="sf-credits-summary">DATA AND CREDITS</summary>
-            <ul className="sf-credits-list">
-              {TEXTURE_MANIFEST.map((entry) => (
-                <li key={entry.key} className="sf-credits-item">
-                  <span className="sf-credits-key">{entry.key}</span>
-                  <span className="sf-credits-credit">{entry.credit}</span>
-                  <span className="sf-credits-license">{entry.license}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="sf-boundaries">
-              Real kernel and real TLE satellites, staged log distance
-              compression, warp as time compression, point mass bodies,
-              procedural debris.
-            </p>
-          </details>
-        </aside>
-
         <main
           className="sf-center"
           style={{ gridTemplateRows: "minmax(0, 1fr)" }}
         >
           <div className="sf-viewport" aria-label="Solar system viewport">
-            <SolarSystemCanvas
-              freeCamera={freeCamera}
-              onSelectObject={(label: string | null): void =>
-                setReticleLabel(label)
-              }
-            />
-            {reticleLabel ? (
-              <div className="sf-reticle-label">{reticleLabel}</div>
-            ) : null}
+            <SolarSystemCanvas />
             <div
               style={{
                 position: "absolute",
@@ -129,6 +155,29 @@ export default function StarfarerApp() {
         {consoleOpen ? (
           <aside className="sf-director-wrap" aria-label="Flight Director">
             <FlightDirector />
+            <details className="sf-console-credits">
+              <summary>Credits</summary>
+              <p className="sf-console-credits-item">
+                Real kernel and real TLE satellites, staged log distance
+                compression, warp as time compression, point mass bodies,
+                procedural debris.
+              </p>
+              <ul className="sf-console-credits-list">
+                {TEXTURE_MANIFEST.map((entry) => (
+                  <li key={entry.key} className="sf-console-credits-item">
+                    <span className="sf-console-credits-key">
+                      {entry.key}
+                    </span>
+                    <span className="sf-console-credits-credit">
+                      {entry.credit}
+                    </span>
+                    <span className="sf-console-credits-license">
+                      {entry.license}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
           </aside>
         ) : null}
       </div>
