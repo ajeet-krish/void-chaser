@@ -21,8 +21,9 @@ export interface ShipOption {
 }
 
 /**
- * The title screen fleet, in picker order. rotationY starts at 0 and
- * engineOffsetX at -1.1 for every entry; both are tuned per ship at playtest.
+ * The title screen fleet, in picker order. rotationY aligns each GLB's local
+ * forward axis with the flight direction (-Z) on top of ShipModel's Math.PI/2
+ * base; engineOffsetX sits along the flight-aligned tail axis.
  */
 export const SHIP_FLEET: readonly ShipOption[] = [
   {
@@ -30,7 +31,7 @@ export const SHIP_FLEET: readonly ShipOption[] = [
     name: "Finn the Frog",
     file: "ship-frog.glb",
     scale: 2.0,
-    rotationY: 0,
+    rotationY: Math.PI / 2,
     engineOffsetX: -1.1,
   },
   {
@@ -38,7 +39,7 @@ export const SHIP_FLEET: readonly ShipOption[] = [
     name: "Rae the Red Panda",
     file: "ship-redpanda.glb",
     scale: 2.2,
-    rotationY: 0,
+    rotationY: Math.PI / 2,
     engineOffsetX: -1.1,
   },
   {
@@ -46,7 +47,7 @@ export const SHIP_FLEET: readonly ShipOption[] = [
     name: "Fernando the Flamingo",
     file: "ship-flamingo.glb",
     scale: 2.4,
-    rotationY: 0,
+    rotationY: Math.PI / 2,
     engineOffsetX: -1.1,
   },
   {
@@ -54,7 +55,7 @@ export const SHIP_FLEET: readonly ShipOption[] = [
     name: "Barbara the Bee",
     file: "ship-bee.glb",
     scale: 1.8,
-    rotationY: 0,
+    rotationY: Math.PI / 2,
     engineOffsetX: -1.1,
   },
   {
@@ -62,7 +63,7 @@ export const SHIP_FLEET: readonly ShipOption[] = [
     name: "Spaceship",
     file: "ship-liz.glb",
     scale: 2.0,
-    rotationY: 0,
+    rotationY: Math.PI / 2,
     engineOffsetX: -1.1,
   },
   {
@@ -70,7 +71,7 @@ export const SHIP_FLEET: readonly ShipOption[] = [
     name: "Spaceship II",
     file: "ship-liz-2.glb",
     scale: 2.2,
-    rotationY: 0,
+    rotationY: Math.PI / 2,
     engineOffsetX: -1.1,
   },
   {
@@ -78,7 +79,7 @@ export const SHIP_FLEET: readonly ShipOption[] = [
     name: "T-65 X-Wing",
     file: "ship-xwing.glb",
     scale: 2.6,
-    rotationY: 0,
+    rotationY: Math.PI,
     engineOffsetX: -1.1,
   },
 ];

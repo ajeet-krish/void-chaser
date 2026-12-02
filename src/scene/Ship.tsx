@@ -41,6 +41,15 @@ export function ShipModel({
         if ("metalness" in material) material.metalness = 0.35;
       }
     });
+    // Center the GLB's bounding box at the origin so leftover root node
+    // translations in the source files don't offset the ship or make it orbit
+    // when dragged on the title screen.
+    cloned.updateMatrixWorld(true);
+    const center = new THREE.Box3()
+      .setFromObject(cloned)
+      .getCenter(new THREE.Vector3());
+    cloned.position.sub(center);
+
     const outlineClone = scene.clone(true);
     outlineClone.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;
@@ -59,6 +68,7 @@ export function ShipModel({
             toneMapped: false,
           });
     });
+    outlineClone.position.sub(center);
     return { ship: cloned, outline: outlineClone };
   }, [scene]);
 
@@ -95,27 +105,30 @@ export function ShipModel({
   });
 
   return (
-    <group
-      scale={scale * option.scale}
-      rotation={[0, Math.PI / 2 + option.rotationY, 0]}
-    >
+    <group scale={scale * option.scale}>
       <group ref={bodyRef}>
-        <primitive object={ship} />
+        <group rotation={[0, Math.PI / 2 + option.rotationY, 0]}>
+          <primitive object={ship} />
+        </group>
         {(active || throttle > 0) && (
-          <mesh position={[option.engineOffsetX, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-            <coneGeometry args={[0.16, 0.7 * Math.max(0.35, throttle) + 0.2, 16]} />
-            <meshBasicMaterial
-              color="#8be9fd"
-              transparent
-              opacity={0.8}
-              blending={THREE.AdditiveBlending}
-              depthWrite={false}
-            />
-          </mesh>
+          <group rotation={[0, Math.PI / 2, 0]}>
+            <mesh position={[option.engineOffsetX, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+              <coneGeometry args={[0.16, 0.7 * Math.max(0.35, throttle) + 0.2, 16]} />
+              <meshBasicMaterial
+                color="#8be9fd"
+                transparent
+                opacity={0.8}
+                blending={THREE.AdditiveBlending}
+                depthWrite={false}
+              />
+            </mesh>
+          </group>
         )}
       </group>
       <group ref={outlineRef} visible={false} scale={1.06}>
-        <primitive object={outline} dispose={null} />
+        <group rotation={[0, Math.PI / 2 + option.rotationY, 0]}>
+          <primitive object={outline} dispose={null} />
+        </group>
       </group>
     </group>
   );
