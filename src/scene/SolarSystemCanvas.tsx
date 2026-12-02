@@ -8,9 +8,11 @@ import { tickGame } from "../game/store";
 import { mainRunner, RUNNER_TUNING } from "../game/runner";
 import EndlessRig from "./EndlessRig";
 import ObstacleStream from "./ObstacleStream";
+import CorridorEdges from "./CorridorEdges";
 import DustStreaks from "./DustStreaks";
 import SpaceBackdrop from "./SpaceBackdrop";
 import PlanetParade from "./PlanetParade";
+import AstronautParade from "./AstronautParade";
 
 function Clock() {
   useFrame((_, delta) => {
@@ -44,7 +46,7 @@ function SpeedVignette() {
 }
 
 export default function SolarSystemCanvas({
-  // Endless mode has no selectable objects; kept for signature compatibility with StarfarerApp.
+  // Endless mode has no selectable objects; kept for signature compatibility with VoidChaserApp.
   onSelectObject,
   // The free camera toggle is accepted for API compatibility and ignored by the endless rig.
   freeCamera,
@@ -62,12 +64,14 @@ export default function SolarSystemCanvas({
       <SpaceBackdrop />
       <ambientLight intensity={0.25} />
       <directionalLight position={[200, 120, 160]} intensity={2} />
-      <Stars radius={400} depth={60} count={2500} factor={3} fade speed={0.2} />
+      <Stars radius={400} depth={60} count={6000} factor={2} fade speed={0.2} />
       <Clock />
       <EndlessRig />
       <ObstacleStream />
+      <CorridorEdges />
       <DustStreaks />
       <PlanetParade />
+      <AstronautParade />
       <OrbitControls
         makeDefault
         enableDamping

@@ -10,6 +10,7 @@ import { sweepFrame } from "../game/collision";
 import { advanceStages, getStageState } from "../game/stages";
 import { loadBest, saveBest } from "../game/score";
 import { beginRun, sampleRun, noteShieldAbsorb, endRun } from "../game/run-stats";
+import { isPaused, togglePause } from "../game/pause";
 import type { Runner, RunState, SteerIntent } from "../game/types";
 
 const FOV_BASE = 64;
@@ -33,6 +34,16 @@ const camPosTarget = new THREE.Vector3();
 const camPos = new THREE.Vector3(0, CAM_HEIGHT, CAM_BEHIND);
 const shipEuler = new THREE.Euler();
 const shipQuat = new THREE.Quaternion();
+// Dedicated YXZ euler for the ready-state turntable: shipEuler keeps its
+// default XYZ order because Euler.set preserves the previous order when the
+// order argument is omitted, and the flight pitch/bank math relies on XYZ.
+const inspectEuler = new THREE.Euler(0, 0, 0, "YXZ");
+const launchFrom = new THREE.Quaternion();
+const LAUNCH_S = 0.7;
+let inspectYaw = 0;
+let inspectPitch = 0;
+let dragging = false;
+let launchT = LAUNCH_S;
 const steerScratch: SteerIntent = { dx: 0, dy: 0 };
 const motionScratch = {
   shipX0: 0,
@@ -60,6 +71,8 @@ const TRACKED_KEYS = new Set([
   "KeyR",
   "Space",
   "Enter",
+  "Escape",
+  "KeyP",
 ]);
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -95,7 +108,7 @@ export default function EndlessRig() {
   const shakeTimeRef = useRef(0);
   const [engineOn, setEngineOn] = useState(false);
   const groupRef = useRef<THREE.Group>(null);
-  const { camera, controls } = useThree();
+  const { camera, controls, gl } = useThree();
 
   const getRunner = (): Runner => {
     return mainRunner();
@@ -114,7 +127,10 @@ export default function EndlessRig() {
         event.preventDefault();
       }
       if (!TRACKED_KEYS.has(event.code)) return;
-      if (event.code === "KeyR" && !event.repeat) restart(getRunner());
+      if ((event.code === "KeyP" || event.code === "Escape") && !event.repeat) {
+        togglePause(getRunner().state === "flying");
+      }
+      if (event.code === "KeyR" && !event.repeat && !isPaused()) restart(getRunner());
       keys.current[event.code] = true;
     };
 
@@ -150,6 +166,60 @@ export default function EndlessRig() {
   }, []);
 
   useEffect(() => {
+    const canvas = gl.domElement;
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (mainRunner().state !== "ready") return;
+      dragging = true;
+      canvas.setPointerCapture?.(event.pointerId);
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      if (!dragging) return;
+      inspectYaw -= event.movementX * 0.008;
+      inspectPitch -= event.movementY * 0.008;
+    };
+
+    const onPointerUp = () => {
+      dragging = false;
+    };
+
+    const onWindowBlur = () => {
+      dragging = false;
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "hidden") return;
+      dragging = false;
+    };
+
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("pointercancel", onPointerUp);
+    window.addEventListener("blur", onWindowBlur);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerup", onPointerUp);
+      canvas.removeEventListener("pointercancel", onPointerUp);
+      window.removeEventListener("blur", onWindowBlur);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [gl]);
+
+  // The rig rewrites camera.position, camera.lookAt and controls.target every
+  // frame in every state, so OrbitControls has no visible job: its pointer
+  // input would only accumulate rotation that the rig overwrites before
+  // render. Disabled for all states so it cannot consume or fight the
+  // ready-state ship-inspection drag.
+  useEffect(() => {
+    if (!controls) return;
+    (controls as unknown as { enabled: boolean }).enabled = false;
+  }, [controls]);
+
+  useEffect(() => {
     // loadBest is monotonic, so a StrictMode double-mount re-hydration is harmless.
     mainRunner().bestScore = loadBest();
   }, []);
@@ -158,13 +228,15 @@ export default function EndlessRig() {
     const dt = Number.isFinite(delta) && delta > 0 ? Math.min(delta, 0.1) : 0;
     const runner = getRunner();
 
-    if (dt > 0) {
+    if (dt > 0 && !isPaused()) {
       const streamState = getStream();
 
       if (runner.state === "ready" && lastStateForResetRef.current !== "ready") {
         resetStream(
           ((Date.now() & 0xffffffff) ^ ((seedCounterRef.current++) * 0x9e3779b1)) >>> 0
         );
+        inspectYaw = 0;
+        inspectPitch = 0;
       }
       lastStateForResetRef.current = runner.state;
 
@@ -175,10 +247,7 @@ export default function EndlessRig() {
 
       steerScratch.dx = axis(held.KeyA || held.ArrowLeft, held.KeyD || held.ArrowRight);
       steerScratch.dy = axis(held.KeyS || held.ArrowDown, held.KeyW || held.ArrowUp);
-      const startHeld =
-        held.KeyW || held.KeyA || held.KeyS || held.KeyD ||
-        held.ArrowUp || held.ArrowDown || held.ArrowLeft || held.ArrowRight ||
-        held.Space || held.Enter;
+      const startHeld = held.Space;
       if (runner.state !== "ready" || startHeld) {
         stepRunner(runner, dt, steerScratch);
       }
@@ -188,6 +257,9 @@ export default function EndlessRig() {
         if (runner.state === "flying") {
           beginRun();
           sampleAccum = 0;
+          const launchGroup = groupRef.current;
+          if (launchGroup) launchFrom.copy(launchGroup.quaternion);
+          launchT = 0;
         }
         if (runner.state === "crashed") {
           if (runner.score > runner.bestScore) {
@@ -272,17 +344,34 @@ export default function EndlessRig() {
     const group = groupRef.current;
     if (group) {
       group.position.set(runner.lateralX, runner.lateralY, 0);
-      const pitch = Math.max(
-        -PITCH_MAX,
-        Math.min(PITCH_MAX, runner.latVelY * PITCH_COEFF)
-      );
-      shipEuler.set(pitch, 0, -runner.bank);
-      shipQuat.setFromEuler(shipEuler);
-      group.quaternion.copy(shipQuat);
-      group.visible =
-        runner.state !== "flying" ||
-        runner.iFramesS <= 0 ||
-        Math.floor(shakeTimeRef.current * 12) % 2 === 0;
+      if (runner.state === "ready") {
+        inspectEuler.set(inspectPitch, inspectYaw, 0, "YXZ");
+        shipQuat.setFromEuler(inspectEuler);
+        group.quaternion.copy(shipQuat);
+      } else {
+        const pitch = Math.max(
+          -PITCH_MAX,
+          Math.min(PITCH_MAX, runner.latVelY * PITCH_COEFF)
+        );
+        shipEuler.set(pitch, 0, -runner.bank);
+        shipQuat.setFromEuler(shipEuler);
+        if (runner.state === "flying" && launchT < LAUNCH_S) {
+          launchT += dt;
+          const t = 1 - Math.pow(1 - Math.min(launchT / LAUNCH_S, 1), 3);
+          group.quaternion.slerpQuaternions(launchFrom, shipQuat, t);
+        } else {
+          group.quaternion.copy(shipQuat);
+        }
+      }
+      // Group-level gate hides the ship on crash only. The i-frame body blink
+      // and red hit outline live in Ship.tsx.
+      group.visible = runner.state !== "crashed";
+    }
+
+    const wantCursor =
+      runner.state === "ready" ? (dragging ? "grabbing" : "grab") : "";
+    if (gl.domElement.style.cursor !== wantCursor) {
+      gl.domElement.style.cursor = wantCursor;
     }
 
     camTarget.set(runner.lateralX, runner.lateralY, -LOOK_AHEAD);
@@ -291,8 +380,10 @@ export default function EndlessRig() {
     camera.position.copy(camPos);
     camera.lookAt(camTarget);
     // Shake after lookAt: aim stays stable, only the camera body jitters in translation.
-    shakeTimeRef.current += dt;
-    traumaRef.current = Math.max(0, traumaRef.current - TRAUMA_DECAY * dt);
+    if (!isPaused()) {
+      shakeTimeRef.current += dt;
+      traumaRef.current = Math.max(0, traumaRef.current - TRAUMA_DECAY * dt);
+    }
     const effSpeed =
       runner.speed * (runner.slowmoRemainingS > 0 ? RUNNER_TUNING.SLOWMO_FACTOR : 1);
     const shakeS01 = clamp01(effSpeed / RUNNER_TUNING.SPEED_MAX);

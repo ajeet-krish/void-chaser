@@ -19,11 +19,11 @@ const STREAKS = 800;
 const MIN_CORE_RADIUS = 5;
 const DEPTH = 300;
 const CORE_SLOPE = 0.105;
-const TAIL_BASE = 2;
-const TAIL_SPAN = 30;
+const TAIL_BASE = 1;
+const TAIL_SPAN = 10;
 const RECYCLE_BEHIND = 4;
-const LINE_OPACITY_BASE = 0.05;
-const LINE_OPACITY_SPAN = 0.28;
+const LINE_OPACITY_BASE = 0.04;
+const LINE_OPACITY_SPAN = 0.16;
 const OPACITY_EPSILON = 0.001;
 const LINE_COLOR = "#F2F6FF";
 // Warp-dive burst: during the first 1.5s of a stage transition the streaks
@@ -35,7 +35,8 @@ const DIVE_TAIL_BOOST = 0.6;
 const streakX = new Float32Array(STREAKS);
 const streakY = new Float32Array(STREAKS);
 const streakZ = new Float32Array(STREAKS);
-const positionArray = new Float32Array(STREAKS * 12);
+const positionArray = new Float32Array(STREAKS * 6);
+const colorArray = new Float32Array(STREAKS * 6);
 const dustTargetColor = new THREE.Color();
 const dustNextColor = new THREE.Color();
 
@@ -61,6 +62,7 @@ let loopScaleA = 0;
 let loopScaleB = 0;
 let loopOffset = 0;
 let loopGuard = 0;
+let loopFade = 0;
 
 function frac(value: number): number {
   return value - Math.floor(value);
@@ -97,14 +99,18 @@ for (let i = 0; i < STREAKS; i += 1) {
 
 export default function DustStreaks() {
   const { camera } = useThree();
-  const { group, lineMaterial, positionAttr } = useMemo(() => {
+  const { group, lineMaterial, positionAttr, colorAttr } = useMemo(() => {
     const lineGeometry = new THREE.BufferGeometry();
     const lineAttribute = new THREE.BufferAttribute(positionArray, 3);
     lineAttribute.setUsage(THREE.DynamicDrawUsage);
     lineGeometry.setAttribute("position", lineAttribute);
+    const colorAttribute = new THREE.BufferAttribute(colorArray, 3);
+    colorAttribute.setUsage(THREE.DynamicDrawUsage);
+    lineGeometry.setAttribute("color", colorAttribute);
     lineGeometry.setDrawRange(0, STREAKS * 2);
     const newLineMaterial = new THREE.LineBasicMaterial({
       color: new THREE.Color(LINE_COLOR),
+      vertexColors: true,
       transparent: true,
       opacity: LINE_OPACITY_BASE,
       depthWrite: false,
@@ -120,6 +126,7 @@ export default function DustStreaks() {
       group: cameraGroup,
       lineMaterial: newLineMaterial,
       positionAttr: lineAttribute,
+      colorAttr: colorAttribute,
     };
   }, []);
 
@@ -135,7 +142,7 @@ export default function DustStreaks() {
     frameSpeed01 = clamp01(frameEffSpeed / RUNNER_TUNING.SPEED_MAX);
     frameDt = Number.isFinite(delta) && delta > 0 ? Math.min(delta, 0.1) : 0;
 
-    if (frameDt > 0) {
+    if (frameDt > 0 && runner.state === "flying") {
       frameAdvance =
         Number.isFinite(frameEffSpeed) && frameEffSpeed > 0
           ? frameEffSpeed * frameDt
@@ -215,9 +222,21 @@ export default function DustStreaks() {
       positionArray[loopOffset + 3] = loopX * loopScaleB;
       positionArray[loopOffset + 4] = loopY * loopScaleB;
       positionArray[loopOffset + 5] = loopZB;
+
+      // Depth fade: full brightness within 8 units, zero by 60 units, so far
+      // streaks disappear and only near-field dust reads.
+      loopFade = -loopZA <= 8 ? 1 : clamp01(1 - (-loopZA - 8) / 52);
+      colorArray[loopOffset] = loopFade;
+      colorArray[loopOffset + 1] = loopFade;
+      colorArray[loopOffset + 2] = loopFade;
+      // Tail recedes toward zero brightness.
+      colorArray[loopOffset + 3] = loopFade * 0.3;
+      colorArray[loopOffset + 4] = loopFade * 0.3;
+      colorArray[loopOffset + 5] = loopFade * 0.3;
     }
 
     positionAttr.needsUpdate = true;
+    colorAttr.needsUpdate = true;
   });
 
   return <primitive object={group} />;

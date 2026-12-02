@@ -1,10 +1,14 @@
 "use client";
 
-import { Chakra_Petch, IBM_Plex_Mono } from "next/font/google";
-import { useEffect, useRef, useState } from "react";
+import { Bungee_Hairline, Chakra_Petch, IBM_Plex_Mono } from "next/font/google";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { RunnerSnapshot } from "../game/types";
 import { mainRunner, restart, RUNNER_TUNING, snapshotOf } from "../game/runner";
+import { cycleShip, shipSnapshot, subscribeShip } from "../game/ship-select";
 import { currentStage, getStageState } from "../game/stages";
+import { lastRun } from "../game/run-stats";
+import { addEntry, loadBoard } from "../game/leaderboard";
+import { scoreFor } from "../game/score";
 
 const chakra = Chakra_Petch({
   subsets: ["latin"],
@@ -15,6 +19,12 @@ const chakra = Chakra_Petch({
 const plexMono = IBM_Plex_Mono({
   subsets: ["latin"],
   weight: ["400", "500"],
+  display: "swap",
+});
+
+const bungee = Bungee_Hairline({
+  weight: "400",
+  subsets: ["latin"],
   display: "swap",
 });
 
@@ -238,46 +248,84 @@ const STYLES = `
 }
 .hud-title {
   position: absolute;
-  left: 50%;
+  left: max(8vw, 84px);
   top: 50%;
-  transform: translate(-50%, -50%);
+  transform: translateY(-50%);
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 16px;
-  text-align: center;
+  text-align: left;
 }
 .hud-title-name {
   font-weight: 700;
   font-size: clamp(22px, 6.5vw, 64px);
   line-height: 1;
-  letter-spacing: 0.18em;
-  text-indent: 0.09em;
+  letter-spacing: 0.06em;
+  text-indent: 0.0675em;
   white-space: nowrap;
   color: var(--hud-white);
   text-shadow: 0 0 18px rgba(89, 224, 255, 0.4), 0 0 48px rgba(89, 224, 255, 0.16);
 }
-.hud-title-sub {
-  font-size: 13px;
-  letter-spacing: 0.1em;
-  color: var(--hud-steel);
-  animation: hud-breathe 2.4s ease-in-out infinite;
+.hud-title-board {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: min(300px, 100%);
 }
-.hud-title-best {
+.hud-ship-picker {
+  position: absolute;
+  right: max(8vw, 84px);
+  top: 60%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  text-align: right;
+}
+.hud-ship-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.hud-ship-name {
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--hud-white);
+}
+.hud-layer .hud-ship-step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--hud-steel);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+.hud-layer .hud-ship-step:hover {
+  color: var(--hud-cyan);
+}
+.hud-layer .hud-ship-step:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 3px;
+}
+.hud-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 18px;
+  text-align: center;
   font-size: 11px;
   letter-spacing: 0.1em;
   color: var(--hud-steel);
-  font-variant-numeric: tabular-nums;
-}
-.hud-title-best-value {
-  color: var(--hud-white);
-}
-@keyframes hud-breathe {
-  0%, 100% { opacity: 0.4; }
-  50% { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .hud-title-sub { animation: none; opacity: 1; }
 }
 .hud-card {
   position: absolute;
@@ -286,40 +334,26 @@ const STYLES = `
   transform: translate(-50%, -50%);
   box-sizing: border-box;
   width: min(380px, calc(100% - 32px));
-  padding: 28px;
+  padding: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 14px;
   text-align: center;
   pointer-events: auto;
-  background: rgba(7, 11, 20, 0.86);
-  border: 1px solid var(--hud-line-soft);
-  border-radius: 6px;
 }
-.hud-card-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.hud-fail-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 2px;
-  background: var(--hud-alert);
-}
-.hud-card-score {
+.hud-card-title {
   font-weight: 700;
-  font-size: 48px;
-  line-height: 1;
-  letter-spacing: 0.04em;
+  font-size: clamp(22px, 6.5vw, 30px);
+  line-height: 1.1;
+  letter-spacing: 0.12em;
+  text-indent: 0.06em;
   color: var(--hud-white);
-  font-variant-numeric: tabular-nums;
 }
 .hud-newbest {
-  padding: 5px 12px;
+  padding: 5px 14px;
   border: 1px solid var(--hud-gold);
-  border-radius: 4px;
+  border-radius: 999px;
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.16em;
@@ -327,39 +361,45 @@ const STYLES = `
 }
 .hud-stats {
   display: flex;
-  align-items: stretch;
-  justify-content: center;
-  font-size: 12px;
-  color: var(--hud-steel);
-  font-variant-numeric: tabular-nums;
+  flex-direction: column;
+  gap: 7px;
+  width: min(320px, 100%);
 }
 .hud-stat {
-  padding: 0 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 18px;
 }
-.hud-stat + .hud-stat {
-  border-left: 1px solid var(--hud-line-faint);
-}
-.hud-farthest {
+.hud-stat-label {
   font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   color: var(--hud-steel);
+  text-align: left;
+}
+.hud-stat-value {
+  font-size: 14px;
+  color: var(--hud-white);
   font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 .hud-layer .hud-cta {
   min-height: 44px;
-  padding: 0 28px;
+  padding: 0;
   background: transparent;
-  border: 1px solid var(--hud-cyan);
-  border-radius: 4px;
-  color: var(--hud-cyan);
+  border: none;
+  color: var(--hud-white);
   font-weight: 600;
-  font-size: 14px;
-  letter-spacing: 0.04em;
+  font-size: 15px;
+  letter-spacing: 0.08em;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: color 0.15s ease;
 }
 .hud-layer .hud-cta:hover {
-  background: var(--hud-cyan);
-  color: var(--hud-void);
+  color: var(--hud-cyan);
+  text-decoration: underline;
+  text-underline-offset: 5px;
 }
 .hud-layer .hud-cta:focus-visible {
   outline: 2px solid var(--hud-cyan);
@@ -369,6 +409,117 @@ const STYLES = `
   font-size: 11px;
   letter-spacing: 0.1em;
   color: var(--hud-steel);
+}
+.hud-board {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(340px, 100%);
+}
+.hud-board-head {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.3em;
+  text-indent: 0.15em;
+  text-transform: uppercase;
+  color: var(--hud-steel);
+}
+.hud-board-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: min(300px, 100%);
+}
+.hud-board-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 6px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--hud-line);
+  border-radius: 0;
+  color: var(--hud-white);
+  font-family: inherit;
+  font-size: 14px;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-transform: uppercase;
+  caret-color: var(--hud-cyan);
+}
+.hud-board-input::placeholder {
+  color: var(--hud-steel);
+  opacity: 0.75;
+}
+.hud-board-input:focus-visible {
+  outline: none;
+  border-bottom-color: var(--hud-cyan);
+  box-shadow: 0 1px 0 var(--hud-cyan);
+}
+.hud-layer .hud-board-save {
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--hud-white);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+.hud-layer .hud-board-save:hover:not(:disabled) {
+  color: var(--hud-cyan);
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.hud-layer .hud-board-save:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 3px;
+}
+.hud-layer .hud-board-save:disabled {
+  color: var(--hud-steel);
+  cursor: not-allowed;
+}
+.hud-board-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+}
+.hud-board-row {
+  display: grid;
+  grid-template-columns: 2.5ch 1fr auto;
+  gap: 12px;
+  align-items: baseline;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--hud-white);
+  text-align: left;
+}
+.hud-board-rank {
+  color: var(--hud-steel);
+  text-align: right;
+}
+.hud-board-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  text-transform: uppercase;
+}
+.hud-board-score {
+  text-align: right;
+}
+.hud-board-row.is-saved {
+  color: var(--hud-cyan);
+}
+.hud-board-row.is-saved .hud-board-rank {
+  color: var(--hud-cyan);
 }
 .hud-stage-banner {
   position: absolute;
@@ -419,13 +570,28 @@ const STYLES = `
   .hud-best { right: 12px; }
   .hud-ladder { right: 12px; top: auto; bottom: 14px; transform: none; }
   .hud-hull { left: 12px; top: auto; bottom: 14px; transform: none; }
+  .hud-title { left: 8vw; }
+  .hud-ship-picker { right: 16px; top: auto; bottom: 76px; }
+  .hud-ship-picker .hud-micro { display: none; }
+  .hud-controls { display: none; }
   .hud-pips { gap: 2px; }
   .hud-pip { width: 5px; height: 5px; }
-  .hud-card { padding: 22px 16px; gap: 12px; }
-  .hud-card-score { font-size: 40px; }
-  .hud-stat { padding: 0 8px; }
+  .hud-card { gap: 12px; }
+  .hud-stat { gap: 12px; }
+  .hud-board-row { gap: 8px; }
 }
 `;
+
+/** True when the event originated in a text entry surface that owns its arrow keys. */
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    target.tagName === "INPUT" ||
+    target.tagName === "TEXTAREA" ||
+    target.tagName === "SELECT"
+  );
+}
 
 /** Formats a whole number with thin-space thousands grouping, guarding corrupt input. */
 function groupThin(value: number): string {
@@ -512,7 +678,7 @@ function HullBar({ hp }: { hp: number }) {
   const critical = hull === 1;
   return (
     <div className="hud-hull" aria-label={`Hull ${hull} of ${RUNNER_TUNING.HP_MAX}`}>
-      <div className="hud-hull-label">HULL</div>
+      <div className="hud-hull-label">HEALTH</div>
       <div className="hud-hull-pips" aria-hidden="true">
         {Array.from({ length: RUNNER_TUNING.HP_MAX }, (_, index) => {
           const filled = index < hull;
@@ -533,8 +699,12 @@ export default function HUD() {
   const [live, setLive] = useState<RunnerSnapshot>(() => snapshotOf(mainRunner()));
   const [banner, setBanner] = useState<string | null>(null);
   const [flash, setFlash] = useState(0);
+  const [savedRank, setSavedRank] = useState<number | null>(null);
+  const [pilotName, setPilotName] = useState("");
+  const ship = useSyncExternalStore(subscribeShip, shipSnapshot, shipSnapshot);
   const lastStageIndexRef = useRef(getStageState().index);
   const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startKeyupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let frameId = 0;
@@ -568,16 +738,71 @@ export default function HUD() {
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (startKeyupTimerRef.current !== null) {
+        clearTimeout(startKeyupTimerRef.current);
+        startKeyupTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (isEditableTarget(event.target)) return;
+      if (event.repeat) return;
+      if (mainRunner().state !== "ready") return;
+      if (event.code === "KeyA" || event.code === "ArrowLeft") {
+        event.preventDefault();
+        cycleShip(-1);
+      } else if (event.code === "KeyD" || event.code === "ArrowRight") {
+        event.preventDefault();
+        cycleShip(1);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const relaunch = (): void => {
     const runner = mainRunner();
     restart(runner);
     setLive(snapshotOf(runner));
   };
 
+  const startFlight = (): void => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space" }));
+    if (startKeyupTimerRef.current !== null) clearTimeout(startKeyupTimerRef.current);
+    startKeyupTimerRef.current = setTimeout(() => {
+      startKeyupTimerRef.current = null;
+      window.dispatchEvent(new KeyboardEvent("keyup", { code: "Space" }));
+    }, 150);
+  };
+
   const distanceKm = groupThin(live.distance * RUNNER_TUNING.UNITS_PER_KM);
   const slowmoWidth = clamp01(live.slowmoRemainingS / RUNNER_TUNING.SLOWMO_DURATION_S) * 100;
   const newBest = live.score > 0 && live.score >= live.bestScore;
   const stageIndex = getStageState().index;
+
+  // Saved-rank state is scoped to a single run: clear it once the runner leaves the crashed state.
+  if (live.state !== "crashed" && savedRank !== null) {
+    setSavedRank(null);
+  }
+
+  const stats = lastRun();
+  const runScore = stats !== null ? scoreFor(stats.distance, stats.coins) : live.score;
+  const timeText = stats !== null ? `${stats.timeS.toFixed(1)} s` : "0.0 s";
+  const topSpeed = stats !== null ? Math.round(stats.topSpeed) : whole(live.speed);
+  const board = live.state === "crashed" ? loadBoard() : [];
+  const previewBoard = live.state === "ready" ? loadBoard().slice(0, 5) : [];
+  const qualifies = board.length < 10 || runScore > board[9].score;
+
+  const submitScore = (): void => {
+    const trimmed = pilotName.trim();
+    if (trimmed.length === 0) return;
+    const result = addEntry(trimmed, runScore);
+    setSavedRank(result?.rank ?? null);
+  };
 
   return (
     <div className={`hud-layer ${plexMono.className}`}>
@@ -613,37 +838,134 @@ export default function HUD() {
       {flash > 0 && <div key={flash} className="hud-flash" aria-hidden="true" />}
 
       {live.state === "ready" && (
-        <div className="hud-title">
-          <div className={`hud-title-name ${chakra.className}`}>STARFARER</div>
-          <div className="hud-title-sub">press space to launch</div>
-          {live.bestScore > 0 && (
-            <div className="hud-title-best">
-              best <span className="hud-title-best-value">{groupThin(live.bestScore)}</span>
+        <>
+          <div className="hud-title">
+            <div className={`hud-title-name ${bungee.className}`}>VOID CHASER</div>
+            <button
+              type="button"
+              className={`hud-cta ${bungee.className}`}
+              onClick={startFlight}
+            >
+              PRESS SPACE TO START FLIGHT
+            </button>
+            {previewBoard.length > 0 && (
+              <div className="hud-title-board">
+                <div className="hud-micro">TOP 10</div>
+                <div className="hud-board-rows">
+                  {previewBoard.map((entry, index) => (
+                    <div key={`${entry.name}-${index}`} className="hud-board-row">
+                      <span className="hud-board-rank">{index + 1}</span>
+                      <span className="hud-board-name">{entry.name}</span>
+                      <span className="hud-board-score">{groupThin(entry.score)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="hud-ship-picker">
+            <div className="hud-ship-row">
+              <button
+                type="button"
+                className="hud-ship-step"
+                aria-label="Previous ship"
+                onClick={() => cycleShip(-1)}
+              >
+                ‹
+              </button>
+              <span className="hud-ship-name">{ship.name}</span>
+              <button
+                type="button"
+                className="hud-ship-step"
+                aria-label="Next ship"
+                onClick={() => cycleShip(1)}
+              >
+                ›
+              </button>
             </div>
-          )}
-        </div>
+            <div className="hud-micro">A / D OR ARROWS TO CHANGE SHIP</div>
+            <div className="hud-micro">DRAG SHIP TO INSPECT</div>
+          </div>
+          <div className="hud-controls">
+            WASD OR ARROW KEYS TO STEER
+          </div>
+        </>
       )}
 
       {live.state === "crashed" && (
         <section className="hud-card" aria-label="Run summary">
-          <div className="hud-card-head">
-            <span className="hud-fail-dot" aria-hidden="true" />
-            <span className="hud-micro">RUN ENDED</span>
-          </div>
-          <div className={`hud-card-score ${chakra.className}`}>{groupThin(live.score)}</div>
-          {newBest && <div className="hud-newbest">NEW BEST</div>}
+          <div className={`hud-card-title ${bungee.className}`}>FLIGHT ENDED</div>
+          {newBest && <div className="hud-newbest">NEW RECORD</div>}
           <div className="hud-stats">
-            <div className="hud-stat">{`${distanceKm} km`}</div>
-            <div className="hud-stat">{`${whole(live.coins)} coins`}</div>
-            <div className="hud-stat">{whole(live.speed)}</div>
+            <div className="hud-stat">
+              <span className="hud-stat-label">DISTANCE</span>
+              <span className="hud-stat-value">{`${distanceKm} km`}</span>
+            </div>
+            <div className="hud-stat">
+              <span className="hud-stat-label">COINS</span>
+              <span className="hud-stat-value">{whole(live.coins)}</span>
+            </div>
+            <div className="hud-stat">
+              <span className="hud-stat-label">TOP SPEED</span>
+              <span className="hud-stat-value">{topSpeed}</span>
+            </div>
+            <div className="hud-stat">
+              <span className="hud-stat-label">SCORE</span>
+              <span className="hud-stat-value">{groupThin(runScore)}</span>
+            </div>
+            {stageIndex > 0 && (
+              <div className="hud-stat">
+                <span className="hud-stat-label">GALAXY</span>
+                <span className="hud-stat-value">{currentStage().name}</span>
+              </div>
+            )}
+            <div className="hud-stat">
+              <span className="hud-stat-label">TIME</span>
+              <span className="hud-stat-value">{timeText}</span>
+            </div>
           </div>
-          {stageIndex > 0 && (
-            <div className="hud-farthest">{`farthest galaxy: ${currentStage().name}`}</div>
-          )}
           <button type="button" className={`hud-cta ${chakra.className}`} onClick={relaunch}>
             Fly again
           </button>
           <div className="hud-hint">or press R</div>
+          <div className="hud-board">
+            <h2 className="hud-board-head">TOP 10</h2>
+            {qualifies && savedRank === null && (
+              <div className="hud-board-form">
+                <input
+                  className="hud-board-input"
+                  type="text"
+                  maxLength={12}
+                  placeholder="YOUR NAME"
+                  aria-label="Pilot name"
+                  value={pilotName}
+                  onChange={(event) => setPilotName(event.currentTarget.value)}
+                />
+                <button
+                  type="button"
+                  className="hud-board-save"
+                  onClick={submitScore}
+                  disabled={pilotName.trim().length === 0}
+                >
+                  Save score
+                </button>
+              </div>
+            )}
+            {(savedRank !== null || !qualifies) && (
+              <div className="hud-board-rows">
+                {board.map((entry, index) => (
+                  <div
+                    key={`${entry.name}-${index}`}
+                    className={`hud-board-row${savedRank === index + 1 ? " is-saved" : ""}`}
+                  >
+                    <span className="hud-board-rank">{index + 1}</span>
+                    <span className="hud-board-name">{entry.name}</span>
+                    <span className="hud-board-score">{groupThin(entry.score)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </section>
       )}
     </div>

@@ -9,8 +9,8 @@ export const BAKED_ANSWERS: AgentAnswer[] = [
   {
     id: "q1-controls",
     intent: "controls",
-    question: "How do I play Starfarer? What are the controls?",
-    answers: ["Steer with WASD or the arrow keys. The ship flies forward on its own, so you are dodging, not accelerating. Space launches a run, and R restarts after a crash. The Rules button in-game shows the full legend. Pickups: blue diamond coin gives +10 score; purple dodecahedron slow motion: forward speed at 0.45x for 3.5 seconds; green sphere repair restores 1 hull point, only spawns when you are damaged; white ring is a shield that absorbs a hit with no damage (every run starts with one). Obstacles are asteroids, satellites and debris; each hit costs 1 hull point (3 total) and gives 1.2 seconds of invulnerability; a shield absorbs a hit with no damage. Score is distance flown plus 10 per coin, best score saved in this browser. Galaxies change at 1,200, 3,200 and 6,000 distance."],
+    question: "How do I play Void Chaser? What are the controls?",
+    answers: ["Steer with WASD or the arrow keys. The ship flies forward on its own, so you are dodging, not accelerating. Space launches a run, and R restarts after a crash. The Rules button in-game shows the full legend. Pickups: blue diamond coin gives +10 score; purple dodecahedron slow motion: forward speed at 0.45x for 3.5 seconds; green sphere repair restores 1 hull point, only spawns when you are damaged; white ring is a shield that absorbs a hit with no damage (every run starts with one). Obstacles are asteroids, satellites and debris; each hit costs 1 hull point (3 total) and gives 1.2 seconds of invulnerability; a shield absorbs a hit with no damage. Score is distance flown plus 10 per coin, best score saved in this browser. Galaxies change at 1,200, 3,200, 4,800, 6,000, 9,500, 14,000 and 20,000 distance."],
     sourceAgentId: "466",
     sourceModel: "claude-haiku-5-5",
     generatedAt: "2026-12-01",
@@ -49,8 +49,8 @@ export const BAKED_ANSWERS: AgentAnswer[] = [
   {
     id: "q5-galaxies",
     intent: "stages",
-    question: "What are the four galaxies and what happens when I cross into one?",
-    answers: ["Four galaxies sit at distance milestones along your run: Violet Drift (0), where you start; Emerald Reach (1,200); Ember Wastes (3,200); Ice Hollow (6,000). When you cross a milestone, the ship plays a warp dive: the field of view kicks, a streak flare and flash fire, and an ENTERING banner appears. The transition is visual only; obstacles, pickups and your score do not change."],
+    question: "What are the eight galaxies and what happens when I cross into one?",
+    answers: ["Eight galaxies sit at distance milestones along your run: Violet Drift (0), where you start; Emerald Reach (1,200); Ember Wastes (3,200); Amber Shroud (4,800); Ice Hollow (6,000); Rose Cascade (9,500); Silver Veil (14,000); Event Horizon (20,000). When you cross a milestone, the ship plays a warp dive: the field of view kicks, a streak flare and flash fire, and an ENTERING banner appears. The transition is visual only; obstacles, pickups and your score do not change."],
     sourceAgentId: "466",
     sourceModel: "claude-haiku-5-5",
     generatedAt: "2026-12-01",
@@ -79,7 +79,7 @@ export const BAKED_ANSWERS: AgentAnswer[] = [
   {
     id: "q8-real-physics",
     intent: "physics",
-    question: "Is the physics in Starfarer real or is it a game trick?",
+    question: "Is the physics in Void Chaser real or is it a game trick?",
     answers: ["Forward flight is arcade kinematics, not the RK4 integrator. The Rust WASM RK4 kernel is still in the codebase and you can check it with the game's verify_kernel tool, but it is not in the run loop. Obstacles come from seeded procedural generation with mulberry32, not a population model. Planets drifting past are decoration from the catalog, not ephemerides, and they never collide. Distance uses the arcade units-per-km conversion, so the numbers are not physical kilometers."],
     sourceAgentId: "466",
     sourceModel: "claude-haiku-5-5",

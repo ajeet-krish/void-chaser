@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { getStream, activeObstacles, STREAM_TUNING } from "../game/stream";
+import { mainRunner } from "../game/runner";
 import { getStageState, stageProgress, stageAccent } from "../game/stages";
 import {
   modelGeometry,
@@ -53,6 +54,10 @@ const accentFrom = new THREE.Color();
 const accentTo = new THREE.Color();
 const stageAccentColor = new THREE.Color();
 const kindTarget = new THREE.Color();
+
+// Advances only while the run is flying, so per-instance tumble freezes with
+// the stream distance when the flight ends.
+let tumbleTime = 0;
 
 function tintHostile(
   material: THREE.MeshStandardMaterial,
@@ -213,9 +218,13 @@ export default function ObstacleStream() {
     return unsubscribe;
   }, []);
 
-  useFrame((state, dt) => {
+  useFrame((_state, dt) => {
     const meshes = meshesRef.current;
     if (meshes.length !== MESH_COUNT) return;
+
+    const runner = mainRunner();
+    if (runner.state === "flying" && Number.isFinite(dt) && dt > 0)
+      tumbleTime += dt;
 
     // Model swaps queue from the ready callback and apply here, after the
     // mesh refs have attached; a kind stays pending until its geometry lands.
@@ -260,7 +269,6 @@ export default function ObstacleStream() {
 
     const s = getStream();
     const list = activeObstacles(s);
-    const elapsed = state.clock.elapsedTime;
     for (let k = 0; k < KIND_COUNT; k++) KIND_COUNTS[k] = 0;
 
     for (let i = 0; i < s.activeCount; i++) {
@@ -283,22 +291,22 @@ export default function ObstacleStream() {
       dummy.position.set(o.x, o.y, o.z);
       if (o.kind === "coin") {
         dummy.rotation.set(
-          elapsed * COIN_SPIN_RATE + o.yaw,
+          tumbleTime * COIN_SPIN_RATE + o.yaw,
           o.yaw,
           0
         );
       } else if (o.kind === "shield") {
         dummy.rotation.set(
-          elapsed * SHIELD_SPIN_RATE,
+          tumbleTime * SHIELD_SPIN_RATE,
           o.yaw,
-          elapsed * SHIELD_ROLL_RATE
+          tumbleTime * SHIELD_ROLL_RATE
         );
       } else if (o.kind === "slowmo") {
-        dummy.rotation.set(elapsed * 1.0, o.yaw + elapsed * 0.8, 0);
+        dummy.rotation.set(tumbleTime * 1.0, o.yaw + tumbleTime * 0.8, 0);
       } else if (o.kind === "repair") {
-        dummy.rotation.set(0, o.yaw + elapsed * 1.2, 0);
+        dummy.rotation.set(0, o.yaw + tumbleTime * 1.2, 0);
       } else {
-        dummy.rotation.set(o.yaw * 0.3, o.yaw + o.spin * elapsed, o.yaw * 0.7);
+        dummy.rotation.set(o.yaw * 0.3, o.yaw + o.spin * tumbleTime, o.yaw * 0.7);
       }
       dummy.scale.setScalar(o.radius);
       dummy.updateMatrix();

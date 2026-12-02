@@ -8,7 +8,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-# Launch Lab 3D / Starfarer
+# Launch Lab 3D / Void Chaser
 
 ## Quick Commands
 
@@ -32,3 +32,5 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | 5.5 | Planet parade, HUD, title and game over | Complete |
 | 5.6 | Honesty, MCP smoke test, perf, docs and deploy readiness | Complete |
 | 5.7 | Galaxy Atlas stages, GLB model pipeline, Santai Tier A run report | Complete |
+| 6 | 8-galaxy catalog to 20,000 km, backdrop 4096 + photo skies, pause WASD nav, dead-file cleanup, MCP inventory honesty | Complete |
+| 7 | Ship selection + drag inspect + smooth launch, soundtrack + volume control, astronaut parade, HORIZON 150, CSP fix, review fixes, store tests | Complete |

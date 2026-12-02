@@ -4,7 +4,7 @@ import type { StageConfig, StageState, Runner } from "./types";
 /** Crossfade duration in seconds between two catalog stages. */
 export const STAGE_TRANSITION_S = 4;
 
-/** The four fixed stages of a run, ordered by ascending milestone distance. */
+/** The eight fixed stages of a run, ordered by ascending milestone distance. */
 export const STAGE_CATALOG: readonly StageConfig[] = [
   {
     id: "violet-drift",
@@ -13,11 +13,11 @@ export const STAGE_CATALOG: readonly StageConfig[] = [
     milestoneDistance: 0,
     composition: "spiral",
     palette: {
-      base: "#05060F",
-      clouds: ["#241B4A", "#4B2E86", "#7A3A78"],
-      core: "#D9CCFF",
-      arm: "#8E7BD8",
-      starTint: "#EAF0FF",
+      base: "#06070F",
+      clouds: ["#2E2058", "#6A3FD0", "#A84FE0"],
+      core: "#EFE0FF",
+      arm: "#B49AFF",
+      starTint: "#F4F0FF",
     },
   },
   {
@@ -27,10 +27,10 @@ export const STAGE_CATALOG: readonly StageConfig[] = [
     milestoneDistance: 1200,
     composition: "ring",
     palette: {
-      base: "#04100C",
-      clouds: ["#10382C", "#1E6B4F", "#2FA37A"],
-      core: "#D8FFF0",
-      arm: "#7AE8C0",
+      base: "#04120D",
+      clouds: ["#0E4A38", "#22996B", "#3FDCA8"],
+      core: "#E0FFF4",
+      arm: "#8CFFD6",
       starTint: "#E8FFF6",
     },
   },
@@ -41,11 +41,25 @@ export const STAGE_CATALOG: readonly StageConfig[] = [
     milestoneDistance: 3200,
     composition: "dustlane",
     palette: {
-      base: "#120806",
-      clouds: ["#3A160E", "#7A2E14", "#C25A1E"],
-      core: "#FFE0C0",
-      arm: "#FF9A5C",
+      base: "#150806",
+      clouds: ["#4A1C12", "#A03A18", "#FF7A2E"],
+      core: "#FFE8CC",
+      arm: "#FFB070",
       starTint: "#FFF0E0",
+    },
+  },
+  {
+    id: "amber-shroud",
+    name: "Amber Shroud",
+    seed: 0xc0ffee,
+    milestoneDistance: 4800,
+    composition: "spiral",
+    palette: {
+      base: "#140F04",
+      clouds: ["#5A3A0C", "#C98A1E", "#FFC84D"],
+      core: "#FFF6DC",
+      arm: "#FFD98A",
+      starTint: "#FFF8E8",
     },
   },
   {
@@ -55,11 +69,53 @@ export const STAGE_CATALOG: readonly StageConfig[] = [
     milestoneDistance: 6000,
     composition: "twin",
     palette: {
-      base: "#050A12",
-      clouds: ["#14283F", "#2A5A86", "#4A8AC0"],
+      base: "#060B14",
+      clouds: ["#1A3A5C", "#3A76B0", "#68B8E8"],
       core: "#FFFFFF",
-      arm: "#A8D8FF",
+      arm: "#C0E8FF",
       starTint: "#F0F8FF",
+    },
+  },
+  {
+    id: "rose-cascade",
+    name: "Rose Cascade",
+    seed: 0xf00d5,
+    milestoneDistance: 9500,
+    composition: "ring",
+    palette: {
+      base: "#150610",
+      clouds: ["#5E1A44", "#C43E86", "#FF7AB8"],
+      core: "#FFE9F4",
+      arm: "#FFB3D8",
+      starTint: "#FFF0F7",
+    },
+  },
+  {
+    id: "silver-veil",
+    name: "Silver Veil",
+    seed: 0x511e5,
+    milestoneDistance: 14000,
+    composition: "dustlane",
+    palette: {
+      base: "#0A0D14",
+      clouds: ["#39435A", "#8E9BB4", "#D8E2F2"],
+      core: "#FFFFFF",
+      arm: "#EAF2FF",
+      starTint: "#F8FBFF",
+    },
+  },
+  {
+    id: "event-horizon",
+    name: "Event Horizon",
+    seed: 0xdead0,
+    milestoneDistance: 20000,
+    composition: "ring",
+    palette: {
+      base: "#050308",
+      clouds: ["#2A0E08", "#8A2E10", "#FF6A1E"],
+      core: "#FFE0B8",
+      arm: "#FF9A4D",
+      starTint: "#FFEEDD",
     },
   },
 ];
@@ -172,7 +228,11 @@ export const STAGE_ACCENTS: readonly { obstacle: string; dust: string }[] = [
   { obstacle: "#9AA1AC", dust: "#F2F6FF" },
   { obstacle: "#93B8A8", dust: "#E8FFF4" },
   { obstacle: "#C4A496", dust: "#FFF0E2" },
+  { obstacle: "#C9A45E", dust: "#FFF4DC" },
   { obstacle: "#A8BCD0", dust: "#EAF6FF" },
+  { obstacle: "#C98BA8", dust: "#FFEAF4" },
+  { obstacle: "#AEB8C8", dust: "#F4F8FF" },
+  { obstacle: "#B08060", dust: "#FFE8D6" },
 ];
 
 export function stageAccent(index: number): { obstacle: string; dust: string } {

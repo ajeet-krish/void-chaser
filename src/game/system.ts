@@ -1,4 +1,4 @@
-// Starfarer solar system catalog and TLE parser.
+// Void Chaser solar system catalog and TLE parser.
 // Orbital elements are J2000 mean values, positions are approximate for
 // display, not ephemeris grade.
 

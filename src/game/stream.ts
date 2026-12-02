@@ -35,7 +35,7 @@ export const STREAM_TUNING: {
   /** Chance per eligible damaged-run breather row. */
   readonly REPAIR_PLACEMENT_CHANCE: number;
 } = {
-  HORIZON: 90,
+  HORIZON: 150,
   DESPAWN_BEHIND: 12,
   POOL_CAPACITY: 64,
   COL_X: [-4, 0, 4],

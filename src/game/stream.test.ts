@@ -228,10 +228,23 @@ describe("stream spacing", () => {
     const s = getStream();
     const r = createRunner();
     const rows: number[] = [];
+    let fillRows: number[] = [];
     for (let i = 0; i < 4000; i++) {
       stepRunner(r, DT, IDLE);
       const before = s.nextRowDistance;
       advanceStream(s, r);
+      if (i === 0) {
+        // First-call atomic fill: every record spawned by that single
+        // advanceStream holds its row's exact spawnDistance, which the
+        // one-change-per-tick rows[] capture cannot decompose. Coins dress
+        // off-row path distances and are filtered out; two-block rows can
+        // repeat a position, so the set dedupes them.
+        const fillSeen = new Set<number>();
+        for (const rec of liveRecords(s)) {
+          if (rec.kind !== "coin") fillSeen.add(rec.spawnDistance);
+        }
+        fillRows = [...fillSeen].sort((a, b) => a - b);
+      }
       if (s.nextRowDistance !== before) rows.push(before);
     }
 
@@ -250,10 +263,11 @@ describe("stream spacing", () => {
     for (let i = 1; i < rows.length; i++) deltas.push(rows[i] - rows[i - 1]);
 
     // deltas[0] spans the first advanceStream, which fills the horizon
-    // atomically (rows at 40, ~56, ~72, ~88 inside one call), so it covers
-    // several real gaps at once. It is exempt alongside the 0 to 40 pre-roll
-    // (which never enters this list because rows start at 40). Every later
-    // delta is exactly one generated gap.
+    // atomically (at HORIZON 150 it packs every slow-start row from 40 up
+    // to ~145 into one call), so it covers several real gaps at once. It is
+    // exempt alongside the 0 to 40 pre-roll (which never enters this list
+    // because rows start at 40). Every later delta is exactly one generated
+    // gap.
     const gapViolations: string[] = [];
     for (let i = 1; i < deltas.length; i++) {
       const g = deltas[i];
@@ -263,11 +277,18 @@ describe("stream spacing", () => {
     }
     expect(gapViolations).toEqual([]);
 
-    // The GAP_MIN clamp is actually exercised: with the slow SPEED_START
-    // start the earliest real gaps pin exactly at GAP_MIN (observed 4 such
-    // gaps with seed 12345) instead of the pre-round-2 ~15.9 unclamped.
-    const realGaps = deltas.slice(1);
-    expect(Math.min(...realGaps), "slow-start gaps must clamp at GAP_MIN").toBe(
+    // The GAP_MIN clamp is actually exercised by real generation. Because
+    // the first call atomically fills the whole HORIZON window, every
+    // slow-start gap sits inside the exempted deltas[0] span, and the first
+    // individually recorded delta already sits past the clamp knee, so the
+    // clamped gaps can no longer appear in deltas at all. The fill records
+    // still expose each row's exact position: at least one pair of adjacent
+    // first-fill rows must then sit exactly GAP_MIN apart (the precondition
+    // above proves the raw slow-start gap needs the clamp), instead of the
+    // pre-round-2 ~15.9 unclamped value.
+    expect(fillRows.length, "first fill must record several rows").toBeGreaterThan(1);
+    const fillGaps = fillRows.slice(1).map((p, i) => p - fillRows[i]);
+    expect(Math.min(...fillGaps), "slow-start fill gaps must clamp at GAP_MIN").toBe(
       STREAM_TUNING.GAP_MIN,
     );
 
@@ -298,9 +319,9 @@ describe("stream pool bounds", () => {
     // - A record despawns once z > DESPAWN_BEHIND and rows generate while
     //   spawnDistance < distance + HORIZON, so every live record sits in the
     //   window [distance - DESPAWN_BEHIND, distance + HORIZON): width
-    //   HORIZON + DESPAWN_BEHIND = 102 units.
+    //   HORIZON + DESPAWN_BEHIND = 162 units.
     // - Rows are spaced at least GAP_MIN = 15 units (rowGapAt clamps), so at
-    //   most floor(102 / 15) + 1 = 7 distinct row distances are live at once.
+    //   most floor(162 / 15) + 1 = 11 distinct row distances are live at once.
     //   Every coin maps to its dressed parent row (coins lead by 12/8/4 and
     //   never outlive it: a coin is live only while its parent row, 12 units
     //   ahead, still sits inside the same window), so parent rows stay inside
@@ -309,15 +330,15 @@ describe("stream pool bounds", () => {
     //   3 coins = 5 records (COIN_COUNT is private to stream.ts). A breather
     //   row (playtest round 3: slow-mo XOR shield XOR repair) carries at most
     //   1 pickup, which is <= 5 as well.
-    // bound = 7 rows * 5 records = 35. (Round 2 kept +1 slack for a live
+    // bound = 11 rows * 5 records = 55. (Round 2 kept +1 slack for a live
     // boost: 36. Breather pickups replace nothing on hostile rows, so the
     // slack is unnecessary now; observed max live: 18 with seed 12345 over
     // 10,000 ticks.)
-    const windowUnits = STREAM_TUNING.HORIZON + STREAM_TUNING.DESPAWN_BEHIND; // 102
-    const maxLiveRows = Math.floor(windowUnits / STREAM_TUNING.GAP_MIN) + 1; // 7
+    const windowUnits = STREAM_TUNING.HORIZON + STREAM_TUNING.DESPAWN_BEHIND; // 162
+    const maxLiveRows = Math.floor(windowUnits / STREAM_TUNING.GAP_MIN) + 1; // 11
     const maxPerDressedRow = 2 + 3; // 2 hostile records + 3 coins
-    const DRESSED_BOUND = maxLiveRows * maxPerDressedRow; // 35
-    expect(DRESSED_BOUND).toBe(35);
+    const DRESSED_BOUND = maxLiveRows * maxPerDressedRow; // 55
+    expect(DRESSED_BOUND).toBe(55);
 
     let maxLive = 0;
     const capViolations: string[] = [];

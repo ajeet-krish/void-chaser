@@ -193,8 +193,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--neon-cyan);
 
 .sf-viewport {
   position: relative;
-  border: 1px solid rgba(139, 233, 253, 0.18);
-  border-radius: 3px;
   overflow: hidden;
   background: #070b14;
   min-height: 0;

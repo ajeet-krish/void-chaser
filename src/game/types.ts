@@ -1,5 +1,5 @@
 // Shared game data contract. Physics values are always real km and km/s.
-// Scene units are derived only in src/lib/scale.ts.
+// Scene units are corridor units, not physical kilometers; distance converts via UNITS_PER_KM in src/game/runner.ts.
 
 /** Position and velocity triplets. Units are km for positions and km/s for
  *  velocities, expressed in the heliocentric ecliptic frame. */
@@ -356,6 +356,8 @@ export interface RunStats {
   galaxyIndex: number;
   /** Seconds spent flying. */
   timeS: number;
+  /** Highest forward speed reached during the run (corridor units per second). */
+  topSpeed: number;
   /** Distinct hostile kinds that appeared in view during the run. */
   hostileKindsSeen: string[];
   /** Shield charges consumed by absorbed hits. */
@@ -364,4 +366,14 @@ export interface RunStats {
   shieldRemaining: boolean;
   /** ISO date the run ended. */
   endedAt: string;
+}
+// Leaderboard contract (round 4, arcade top 10)
+
+/** One arcade leaderboard row. Scores are device-local until submitted to the hub. */
+export interface LeaderboardEntry {
+  /** Pilot name, 1 to 12 characters after trimming. */
+  name: string;
+  score: number;
+  /** ISO date the score was set. */
+  date: string;
 }

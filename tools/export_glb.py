@@ -32,13 +32,6 @@ SPECS = [
         ],
     ),
     (
-        "boost-bolt.glb",
-        [
-            os.path.join(UKS, "Items", "GLTF", "Pickup_Thunder.gltf"),
-            os.path.join(UKS, "Items", "Blends", "Pickup_Thunder.blend"),
-        ],
-    ),
-    (
         "asteroid-rock.glb",
         [
             os.path.join(UKS, "Environment", "GLTF", "Rock_2.gltf"),
@@ -57,6 +50,157 @@ SPECS = [
         [
             os.path.join(UKS, "Environment", "GLTF", "SolarPanel_Structure.gltf"),
             os.path.join(UKS, "Environment", "Blends", "SolarPanel_Structure.blend"),
+        ],
+    ),
+    (
+        "planet-1.glb",
+        [
+            os.path.join(UKS, "Environment", "GLTF", "Planet_1.gltf"),
+            os.path.join(UKS, "Environment", "Blends", "Planet_1.blend"),
+        ],
+    ),
+    (
+        "planet-2.glb",
+        [
+            os.path.join(UKS, "Environment", "GLTF", "Planet_2.gltf"),
+            os.path.join(UKS, "Environment", "Blends", "Planet_2.blend"),
+        ],
+    ),
+    (
+        "planet-3.glb",
+        [
+            os.path.join(UKS, "Environment", "GLTF", "Planet_3.gltf"),
+            os.path.join(UKS, "Environment", "Blends", "Planet_3.blend"),
+        ],
+    ),
+    (
+        "planet-4.glb",
+        [
+            os.path.join(UKS, "Environment", "GLTF", "Planet_4.gltf"),
+            os.path.join(UKS, "Environment", "Blends", "Planet_4.blend"),
+        ],
+    ),
+    (
+        "planet-5.glb",
+        [
+            os.path.join(UKS, "Environment", "GLTF", "Planet_5.gltf"),
+            os.path.join(UKS, "Environment", "Blends", "Planet_5.blend"),
+        ],
+    ),
+    (
+        "planet-6.glb",
+        [
+            os.path.join(UKS, "Environment", "GLTF", "Planet_6.gltf"),
+            os.path.join(UKS, "Environment", "Blends", "Planet_6.blend"),
+        ],
+    ),
+    (
+        "ship-frog.glb",
+        [
+            os.path.join(UKS, "Vehicles", "GLTF", "Spaceship_FinnTheFrog.gltf"),
+            os.path.join(UKS, "Vehicles", "Blends", "Spaceship_FinnTheFrog.blend"),
+        ],
+    ),
+    (
+        "ship-redpanda.glb",
+        [
+            os.path.join(UKS, "Vehicles", "GLTF", "Spaceship_RaeTheRedPanda.gltf"),
+            os.path.join(UKS, "Vehicles", "Blends", "Spaceship_RaeTheRedPanda.blend"),
+        ],
+    ),
+    (
+        "ship-flamingo.glb",
+        [
+            os.path.join(UKS, "Vehicles", "GLTF", "Spaceship_FernandoTheFlamingo.gltf"),
+            os.path.join(UKS, "Vehicles", "Blends", "Spaceship_FernandoTheFlamingo.blend"),
+        ],
+    ),
+    (
+        "ship-bee.glb",
+        [
+            os.path.join(UKS, "Vehicles", "GLTF", "Spaceship_BarbaraTheBee.gltf"),
+            os.path.join(UKS, "Vehicles", "Blends", "Spaceship_BarbaraTheBee.blend"),
+        ],
+    ),
+    (
+        "ship-liz.glb",
+        [
+            os.path.join(UKS, "Vehicles", "OBJ", "Spaceship by Liz Reddington.glb"),
+        ],
+    ),
+    (
+        "ship-liz-2.glb",
+        [
+            os.path.join(UKS, "Vehicles", "OBJ", "Spaceship by Liz Reddington - 647DTebhyBD.glb"),
+        ],
+    ),
+    (
+        "ship-xwing.glb",
+        [
+            os.path.join(UKS, "Vehicles", "OBJ", "T-65 X-Wing Starfighter by Ti Kawamoto - 100p3RNw-5Q.glb"),
+        ],
+    ),
+    (
+        "astronaut-frog.glb",
+        [
+            os.path.join(UKS, "Characters", "GLTF", "Astronaut_FinnTheFrog.gltf"),
+            os.path.join(UKS, "Characters", "Blends", "Astronaut_FinnTheFrog.blend"),
+        ],
+    ),
+    (
+        "astronaut-redpanda.glb",
+        [
+            os.path.join(UKS, "Characters", "Blends", "Astronaut_RaeTheRedPanda.blend"),
+            os.path.join(UKS, "Characters", "GLTF", "Astronaut_RaeTheRedPanda.gltf"),
+        ],
+    ),
+    (
+        "astronaut-flamingo.glb",
+        [
+            os.path.join(UKS, "Characters", "GLTF", "Astronaut_FernandoTheFlamingo.gltf"),
+            os.path.join(UKS, "Characters", "Blends", "Astronaut_FernandoTheFlamingo.blend"),
+        ],
+    ),
+    (
+        "astronaut-bee.glb",
+        [
+            os.path.join(UKS, "Characters", "GLTF", "Astronaut_BarbaraTheBee.gltf"),
+            os.path.join(UKS, "Characters", "Blends", "Astronaut_BarbaraTheBee.blend"),
+        ],
+    ),
+    (
+        "planet-7.glb",
+        [
+            os.path.join(UKS, "Environment", "GLTF", "Planet_7.gltf"),
+            os.path.join(UKS, "Environment", "Blends", "Planet_7.blend"),
+        ],
+    ),
+    (
+        "planet-8.glb",
+        [
+            os.path.join(UKS, "Environment", "GLTF", "Planet_8.gltf"),
+            os.path.join(UKS, "Environment", "Blends", "Planet_8.blend"),
+        ],
+    ),
+    (
+        "planet-9.glb",
+        [
+            os.path.join(UKS, "Environment", "GLTF", "Planet_9.gltf"),
+            os.path.join(UKS, "Environment", "Blends", "Planet_9.blend"),
+        ],
+    ),
+    (
+        "planet-10.glb",
+        [
+            os.path.join(UKS, "Environment", "GLTF", "Planet_10.gltf"),
+            os.path.join(UKS, "Environment", "Blends", "Planet_10.blend"),
+        ],
+    ),
+    (
+        "planet-11.glb",
+        [
+            os.path.join(UKS, "Environment", "GLTF", "Planet_11.gltf"),
+            os.path.join(UKS, "Environment", "Blends", "Planet_11.blend"),
         ],
     ),
 ]
@@ -81,8 +225,13 @@ def drop_non_mesh_objects():
 def load_source(path):
     if path.lower().endswith(".blend"):
         bpy.ops.wm.open_mainfile(filepath=path)
-    else:
+        if bpy.context.mode != "OBJECT":
+            bpy.ops.object.mode_set(mode="OBJECT")
+    elif path.lower().endswith((".gltf", ".glb")):
         bpy.ops.import_scene.gltf(filepath=path)
+    else:
+        log("unsupported source extension: " + path)
+        return False
     return bool(mesh_objects())
 
 
@@ -158,7 +307,10 @@ def export_model(output_name, candidates):
     select_all_meshes()
     drop_non_mesh_objects()
     select_all_meshes()
-    meshes = mesh_objects()
+    meshes = [obj for obj in mesh_objects() if obj.select_get()]
+    if not meshes:
+        log("FAIL " + output_name + " no selectable mesh objects")
+        return None
     active = meshes[0]
     bpy.context.view_layer.objects.active = active
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
@@ -210,11 +362,18 @@ def verify_output(output_name):
     if not os.path.isfile(out_path):
         log("VERIFY FAIL " + output_name + " missing file")
         return None
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=out_path)
-    meshes = mesh_objects()
-    _, radius = bbox_metrics_world(meshes)
-    tris = sum(triangle_count(obj) for obj in meshes)
+    try:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.import_scene.gltf(filepath=out_path)
+        meshes = mesh_objects()
+        _, radius = bbox_metrics_world(meshes)
+        tris = sum(triangle_count(obj) for obj in meshes)
+    except Exception as exc:
+        reason = (type(exc).__name__ + ": " + str(exc)).replace("\n", " ")
+        if len(reason) > 80:
+            reason = reason[:77] + "..."
+        log("VERIFY FAILED file=" + output_name + " reason=" + reason)
+        return None
     tri_flag = " TRI_FLAG=HIGH" if tris > TRI_FLAG_LIMIT else ""
     radius_flag = " RADIUS_OFF" if abs(radius - 1.0) > 0.01 else ""
     failed = bool(tri_flag or radius_flag)

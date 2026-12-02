@@ -1,6 +1,6 @@
 # Starfarer Test Results
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02 (Round 6 gate)
 
 ## 2026-11-25 - Verification: tsc, build, MCP smoke
 
@@ -663,3 +663,165 @@ Notes on the numbers: repairs never appear on a full hull (rowsSinceRepair ends 
 97 cases across 6 suites, 97 PASS, 0 FAIL (up from 90 with 7 round-3 drift failures; expected "40+ prior minus removed plus new" is exceeded). New coverage: slow-mo distance ratio, refill/countdown/gating clock semantics, hull points 3 -> 2 -> 1 -> dead with i-frame absorption and fresh-clock rules, collectRepair gating, round-3 tuning pins with removed-constant absence proofs, stream repair discipline in both hull states, three-way breather XOR, 7-kind isHostile, re-derived pool bound 35, and every stage boundary at 1200/3200/6000 including the determinism script and the farthest-galaxy clamp. Integrations: all prior suites (collision 7, score 7, run-stats 25, stages 21, stream 15, runner 22) re-run green together; no prior test was deleted, only re-pinned, and the phase integrates with the round-2 shield suite and the 5.7 stage/run-stats suites unchanged in count. Invariants exercised: 0.45x slow-mo distance ratio, hp/i-frame lifecycle with restart restore, repair gate 0 vs 21, activeCount + free.length = POOL_CAPACITY, live <= 35, one pickup per breather row, counter identities for all three breather cooldowns, stage determinism trail equality, dressed fraction 0.4240 in [0.25, 0.65]. One production content bug reported (director-data.ts) plus two advisories and one resolved prior finding; no production module was modified by this phase, and this docs/tests.md section is appended only.
 
 Post-review pin (2026-12-01): `src/game/runner.test.ts` grew 22 -> 23 cases with "lethal hit grants i-frames that freeze while crashed", pinning the accepted fresh 1.2 s i-frame grant on the killing blow, the frozen iFramesS across 50 crashed frames (stepRunner early return), and restart zeroing it; gates re-run green (`npx vitest run` exit 0, 98/98; `npx tsc --noEmit` exit 0).
+
+## 2026-12-02 - Round 6: Test Report
+
+Source SHA: d73f202d6ca10d3277871095351f1d39fb33f734 (HEAD at the round-6 review, wave uncommitted). Gate numbers below are the orchestrator's captured results from 2026-12-02; tests were not re-run for this entry.
+
+Round 6 was the 8-galaxy expansion, backdrop quality, UI rework and 36-file deletion wave. Gate run 2026-12-02, all green.
+
+| Test | Verdict | Notes |
+|------|---------|-------|
+| `npx tsc --noEmit` | PASS | exit 0 |
+| `npx vitest run` | PASS | exit 0, 6 files, 99/99 (collision 7, score 7, runner 23, stages 21, run-stats 26, stream 15) |
+| `npm run build` | PASS | exit 0; routes: `/` static, `/api/mcp` dynamic, `/icon.svg` |
+| `npm run smoke` | PASS | 12/12 (server 200, 8 tools, 5 honesty declarations, mission planning retained, verify_kernel allPassed=true) |
+
+### Round 6 Changes
+
+| Area | Change |
+|------|--------|
+| Stage catalog | STAGE_CATALOG grew from 4 to 8 entries with milestones 0, 1200, 3200, 4800, 6000, 9500, 14000, 20000 |
+| Stage accents | STAGE_ACCENTS index alignment with STAGE_CATALOG is now pinned by stages.test.ts |
+| Backdrop | 4096x2048 textures with anisotropy 16 and id-keyed stage photos |
+| Stage photos | re-exported at 4096x2048 |
+| Pause menu | WASD and arrow navigation with modulo wrap |
+| Title screen | single start line and trimmed footer |
+| Run stats | TOP SPEED run-stat added to the run report and HUD |
+| Deletion wave | 36 files deleted and the MCP inventory honesty rewrite |
+
+### Coverage Notes
+
+Coverage additions for this round: stages.test.ts's stageIndexAt boundary walk now covers all 16 boundary points of the 8-milestone catalog (0/1199/1200/3199/3200/4799/4800/5999/6000/9499/9500/13999/14000/19999/20000/999999); the catalog integrity suite pins 8 entries and the pinned 8-name list (Violet Drift, Emerald Reach, Ember Wastes, Amber Shroud, Ice Hollow, Rose Cascade, Silver Veil, Event Horizon) and keeps STAGE_ACCENTS length equal to STAGE_CATALOG length. run-stats.test.ts grew 25 -> 26 cases: the galaxy name test pins Amber Shroud at index 3 and Event Horizon at index 7 (also the out-of-range clamp target, with the non-finite fallback intact), and the new topSpeed suite records the peak during sampleRun and resets it on beginRun. Suite totals: collision 7, score 7, runner 23, stages 21, run-stats 26, stream 15 across 6 files, 99/99. Earlier sections in this file keep their historical 4-stage pins as append-only records; the current catalog pins live in src/game/stages.test.ts.
+
+### Findings
+
+Round-6 review (docs/reviews.md) passed 8 of 8 checks with 3 Low doc-drift findings, all routed to fixes: a stale comment at src/game/types.ts:2 referencing the deleted src/lib/scale.ts, a stale comment at src/scene/SolarSystemCanvas.tsx:48 referencing the deleted StarfarerApp.tsx (now VoidChaserApp.tsx), and this file missing a round-6 section (closed by appending this entry). The review also marked HB-004 occurrence +1 for the orchestrator to apply. No test failures and no production defects in the gate run.
+
+## 2026-12-02 - Phase: ship-select and audio tests
+
+Test files only: `src/game/ship-select.test.ts` (new, 12 cases) and `src/game/audio.test.ts` (new, 16 cases). No production module was modified; source SHAs verified: ship-select.ts fac2721c13d492515354a22b65233e85f6e315836ee84b6ac10a1427630ec410, audio.ts c91636a37c6778b6b3006ff048faf5b0b01e5d904851526c181ce25c28b9462a.
+
+Isolation follows the established score.test.ts pattern: `vi.resetModules()` + dynamic import per test (freshShip/freshAudio), an in-memory Storage stub with call recording, `vi.stubGlobal` for the browser globals and `vi.unstubAllGlobals()` in afterEach. One environment difference from score.test.ts mattered: score.ts only typeof-checks localStorage, but ship-select.ts and audio.ts guard hydrate/persist on BOTH `window` and `localStorage`, so both globals are stubbed (window as a bare object on the pure state paths). startMusic() was TESTED, not skipped: Audio, window and document are stubbed with listener recording, which is enough to prove idempotent binding, gesture retry and visibility pause/resume.
+
+### Tests Written
+
+| Test Name | Type | What It Tests |
+|-----------|------|---------------|
+| ship: fleet pin | unit | SHIP_FLEET has 7 entries with ids frog/redpanda/flamingo/bee/liz/liz-2/xwing in order, DEFAULT_SHIP_ID "frog" |
+| ship: empty-storage default | unit | getSelectedShip returns the frog entry (=== SHIP_FLEET[0]) and hydrate reads voidchaser:ship |
+| ship: corrupt stored id | unit | stored "nope" (not in fleet) falls back to the default, storage not rewritten |
+| ship: valid persistence round trip | unit | setSelectedShip("xwing") writes exactly [["voidchaser:ship","xwing"]], getSelectedShip === SHIP_FLEET[6], fresh module re-hydrates it |
+| ship: unknown id ignored | unit | setSelectedShip("bogus") leaves selection at frog and storage untouched (0 writes) |
+| ship: re-select no-op | unit | setSelectedShip on the current id writes nothing |
+| ship: snapshot stable reference | unit | shipSnapshot Object.is-stable across calls and reference-equal to getSelectedShip |
+| ship: snapshot fleet identity | unit | shipSnapshot === SHIP_FLEET[i] before and after a change (never a copy) |
+| ship: cycle forward wrap | unit | cycleShip(1) from xwing wraps to frog (=== SHIP_FLEET[0]) and persists |
+| ship: cycle backward wrap | unit | cycleShip(-1) from frog wraps to xwing (=== SHIP_FLEET[6]) and persists |
+| ship: full walk | unit | 7 forward cycles visit all 7 ids in order, land back on frog, storage ends "frog" |
+| ship: subscribeShip | unit | listener fires on change, not on a same-id re-select, unsubscribe stops it while selection still moves |
+| music: defaults | unit | musicSnapshot {volume 0.55, muted false} on empty storage, hydrate reads voidchaser:music |
+| music: hydrate valid | unit | persisted {volume 0.8, muted true} adopted on first access |
+| music: hydrate clamp | unit | persisted volume 2 clamps to 1 on hydrate |
+| music: clamp up | unit | setMusicVolume(2) -> 1, JSON {"volume":1,"muted":false} written under voidchaser:music |
+| music: clamp down | unit | setMusicVolume(-1) -> 0, persisted JSON matches exactly |
+| music: non-finite guard | unit | NaN, +Infinity, -Infinity ignored: same snapshot reference, 0 writes |
+| music: equal-value no-op | unit | setMusicVolume(0.55) keeps the reference and writes nothing |
+| music: volume round trip | unit | setMusicVolume(0.8), fresh module re-hydrates 0.8 |
+| music: mute flip + persist | unit | toggle flips muted true then false, persisted JSON mirrors each flip |
+| music: mute reference semantics | unit | reference stable between changes, new object on each flip |
+| music: malformed JSON | unit | "{oops", "0.55", "null", "" each fall back to defaults with 0 writes |
+| music: wrong-shape | unit | string volume/muted, missing muted, array, 1e999 volume each fall back to defaults with 0 writes |
+| music: subscribeMusic | unit | fires on volume and mute changes, not on no-op re-set, unsubscribe stops it while state still moves |
+| startMusic: idempotent bind | unit | two calls: one visibilitychange listener, one Audio element (loop true, volume 0.55), play attempted per call, no gesture pair when autoplay succeeds |
+| startMusic: gesture retry | unit | two blocked calls bind exactly one pointerdown/keydown pair; a successful gesture unbinds both and leaves nothing bound |
+| startMusic: visibility | unit | hide pauses once, show resumes only when it was playing (playCalls +1, pauseCalls stays 1) |
+
+### Test Results
+
+```
+ $ npx vitest run src/game/ship-select.test.ts src/game/audio.test.ts
+ ✓ src/game/ship-select.test.ts (12 tests) 10ms
+ ✓ src/game/audio.test.ts (16 tests) 20ms
+
+ Test Files  2 passed (2)
+      Tests  28 passed (28)
+
+ $ npx vitest run   (full suite, integration)
+ ✓ src/game/collision.test.ts (7 tests)
+ ✓ src/game/score.test.ts (7 tests)
+ ✓ src/game/runner.test.ts (23 tests)
+ ✓ src/game/ship-select.test.ts (12 tests)
+ ✓ src/game/audio.test.ts (16 tests)
+ ✓ src/game/stages.test.ts (21 tests)
+ ✓ src/game/run-stats.test.ts (26 tests)
+ ✓ src/game/stream.test.ts (15 tests)
+
+ Test Files  8 passed (8)
+      Tests  127 passed (127)
+   Duration  347ms
+
+ npx tsc --noEmit exit 0
+```
+
+### Evidence Artifacts
+
+| Artifact Type | Command / Capture Method | Result Summary | Source SHA |
+|---------------|--------------------------|----------------|------------|
+| New suites | `npx vitest run src/game/ship-select.test.ts src/game/audio.test.ts` | exit 0; "Test Files 2 passed (2), Tests 28 passed (28)" | ship-select.ts fac2721c13d4, audio.ts c91636a37c67 |
+| Full suite integration | `npx vitest run` | exit 0; "Test Files 8 passed (8), Tests 127 passed (127)" (99 baseline + 28 new) | HEAD d73f202d6ca1; same source SHAs |
+| Per-test listing | `npx vitest run src/game/ship-select.test.ts src/game/audio.test.ts --reporter=verbose` | exit 0; 28 checkmarks, 0 failures; suites 10 ms / 20 ms | same as above |
+| Type gate | `npx tsc --noEmit` | exit 0, no output (8 test files type-check under strict mode) | same as above |
+| Invariant (snapshot identity) | reference-stability suites: Object.is across repeated reads plus `=== SHIP_FLEET[i]` / stable MusicState object | 0 reference violations; a new object appears only on an actual change (ship selection, mute flip) | ship-select.ts fac2721c, audio.ts c91636a3 |
+| Invariant (persistence round trip) | setSelectedShip/setMusicVolume writes followed by a fresh-module re-import | persisted id re-hydrated as xwing; persisted volume 0.8 re-hydrated; corrupt payloads never written back | same as above |
+| Invariant (wraparound) | seven-cycle walk test | order frog, redpanda, flamingo, bee, liz, liz-2, xwing, frog; 7 unique ids; storage ends "frog" | ship-select.ts fac2721c |
+
+### Per-Test Results
+
+| Test | Verdict | Duration | Notes |
+|------|---------|----------|-------|
+| ship: fleet pin | PASS | 6 ms | 7 ids in contract order, DEFAULT_SHIP_ID "frog" |
+| ship: empty-storage default | PASS | 1 ms | frog entry, === SHIP_FLEET[0], storage key read |
+| ship: corrupt stored id | PASS | 0 ms | "nope" rejected, no write-back |
+| ship: valid persistence round trip | PASS | 1 ms | exact setItem call, === SHIP_FLEET[6], fresh-module reload |
+| ship: unknown id ignored | PASS | 0 ms | "bogus": default kept, 0 writes |
+| ship: re-select no-op | PASS | 0 ms | current id: 0 writes |
+| ship: snapshot stable reference | PASS | 0 ms | Object.is true, === getSelectedShip result |
+| ship: snapshot fleet identity | PASS | 0 ms | === SHIP_FLEET[0] then === SHIP_FLEET[3] |
+| ship: cycle forward wrap | PASS | 1 ms | xwing -> frog, persisted |
+| ship: cycle backward wrap | PASS | 0 ms | frog -> xwing, persisted |
+| ship: full walk | PASS | 0 ms | 8-entry order array, 7 unique, storage "frog" |
+| ship: subscribeShip | PASS | 0 ms | 1, 1, 1 calls across change / no-op / post-unsubscribe |
+| music: defaults | PASS | 5 ms | {0.55, false}, storage key read |
+| music: hydrate valid | PASS | 0 ms | {0.8, true} adopted |
+| music: hydrate clamp | PASS | 0 ms | stored 2 -> 1 |
+| music: clamp up | PASS | 1 ms | 2 -> 1, JSON {"volume":1,"muted":false} |
+| music: clamp down | PASS | 0 ms | -1 -> 0, exact persisted JSON |
+| music: non-finite guard | PASS | 0 ms | NaN/+Inf/-Inf: same reference, 0 writes |
+| music: equal-value no-op | PASS | 0 ms | same reference, 0 writes |
+| music: volume round trip | PASS | 1 ms | fresh module re-hydrates 0.8 |
+| music: mute flip + persist | PASS | 0 ms | both flips persisted correctly |
+| music: mute reference semantics | PASS | 0 ms | stable, then new object, then stable |
+| music: malformed JSON | PASS | 1 ms | 4 payloads -> defaults, 0 writes |
+| music: wrong-shape | PASS | 2 ms | 5 payloads -> defaults, 0 writes |
+| music: subscribeMusic | PASS | 0 ms | 1, 1, 2, 2 calls across change / no-op / flip / post-unsubscribe |
+| startMusic: idempotent bind | PASS | 2 ms | 1 visibilitychange, 1 element, volume 0.55, loop true, 0 gesture listeners |
+| startMusic: gesture retry | PASS | 4 ms | 1+1 pair after two blocked starts; unbind pair ["pointerdown","keydown"] on success |
+| startMusic: visibility | PASS | 2 ms | pause 1, resume playCalls +1, pauseCalls stays 1 |
+| `npx vitest run` (full) | PASS | 347 ms | exit 0, 127/127 |
+| `npx tsc --noEmit` | PASS | n/a | exit 0 |
+
+### Contract vs Source Findings (reported, no production change made)
+
+| # | Finding | Real source behavior | Classification |
+|---|---------|----------------------|----------------|
+| 1 | ship-select.ts and audio.ts guard hydrate/persist on BOTH `typeof window === "undefined"` and `typeof localStorage === "undefined"`, unlike score.ts which only checks localStorage | window must be stubbed too, or every storage assertion silently sees defaults in the node environment | Environment adaptation: both globals stubbed; documented in the test headers |
+| 2 | setSelectedShip is a no-op when the id equals the current selection (no persist, no emit), beyond the contract's "unknown ids ignored" | equal-id re-select writes nothing | Real behavior, added as its own test so a future emit-on-noop change is visible |
+| 3 | setMusicVolume is a no-op when the clamped value equals the current volume (no persist, no emit) | equal-volume re-set keeps the snapshot reference | Real behavior, added as its own test |
+| 4 | audio hydrate also clamps a persisted out-of-range volume into 0..1 | stored volume 2 hydrates as 1 | Real behavior, extra coverage beyond the corrupt-storage contract |
+| 5 | ship-select stores a plain string id (confirmed: no JSON.parse anywhere in hydrate) | corruption = any string not in SHIP_FLEET | Matches the contract note; tests use "nope" |
+| 6 | startMusic() is testable in the node environment after all | Audio/window/document stubs with listener recording exercise the real code path | startMusic TESTED, not skipped: idempotent visibility bind, singleton element, gesture-pair bind/unbind, visibility pause/resume |
+
+### Coverage Summary
+
+28 new cases in 2 suites, 28 PASS, 0 FAIL; full suite now 127 cases across 8 suites, 127 PASS, 0 FAIL (up from 99). Coverage of the required areas: ship-select defaults (empty storage, corrupt id), setSelectedShip persistence (exact key and value, unknown-id rejection, round trip), shipSnapshot reference stability (Object.is and fleet-entry identity), cycleShip wraparound in both directions plus a full seven-cycle walk with persistence, subscribeShip/unsubscribe, musicSnapshot defaults (0.55/false), setMusicVolume clamping (2 -> 1, -1 -> 0), non-finite rejection, JSON persistence under voidchaser:music, toggleMusicMute flip with reference stability across changes, corrupt storage (4 malformed JSON + 5 wrong-shape payloads), subscribeMusic/unsubscribe, and startMusic idempotency (visibility bound once, one element, gesture pair bound at most once then unbound on success, visibility pause/resume). Isolation is per-test via vi.resetModules + dynamic import, so both files are order-independent; the full-suite run confirms no interference with the six prior suites. Invariants exercised: snapshot reference identity (changes only on real changes), persistence round trip through a fresh module instance, wraparound order over the 7-entry fleet, and listener bind/unbind symmetry. No production module was modified; this section is appended only.

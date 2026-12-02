@@ -75,7 +75,7 @@ const TOOLS: ToolSpec[] = [
   {
     name: "get_system_catalog",
     description:
-      "Return the Starfarer solar system body catalog, debris fields, texture credits and pinned TLE sources.",
+      "Return the Void Chaser solar system body catalog, debris fields, texture credits and pinned TLE sources.",
     inputSchema: emptySchema(),
   },
   {
@@ -86,7 +86,7 @@ const TOOLS: ToolSpec[] = [
   },
   {
     name: "get_honesty",
-    description: "Return the declared real and staged boundaries of the Starfarer game.",
+    description: "Return the declared real and staged boundaries of the Void Chaser game.",
     inputSchema: emptySchema(),
   },
   {
@@ -110,51 +110,33 @@ function buildManifest(): unknown {
       {
         group: "UI components",
         path: "src/components",
-        files: [
-          "LeftRail.tsx",
-          "MissionApp.tsx",
-          "Scrubber.tsx",
-          "ShareBar.tsx",
-          "StatusChip.tsx",
-          "Telemetry.tsx",
-          "VerdictPanel.tsx",
-        ],
+        files: ["VoidChaserApp.tsx", "HUD.tsx", "FlightDirector.tsx"],
       },
       {
         group: "3D scene",
         path: "src/scene",
         files: [
-          "SceneCanvas.tsx",
-          "Earth.tsx",
-          "Moon.tsx",
-          "Rocket.tsx",
-          "OrbitRibbon.tsx",
-          "playback.ts",
+          "SolarSystemCanvas.tsx", "EndlessRig.tsx", "ObstacleStream.tsx", "CorridorEdges.tsx",
+          "DustStreaks.tsx", "SpaceBackdrop.tsx", "PlanetParade.tsx", "Ship.tsx",
+          "AstronautParade.tsx",
+        ],
+      },
+      {
+        group: "game logic",
+        path: "src/game",
+        files: [
+          "runner.ts", "stream.ts", "collision.ts", "stages.ts", "run-stats.ts",
+          "leaderboard.ts", "pause.ts", "score.ts", "store.ts", "system.ts",
+          "director-data.ts", "types.ts", "ship-select.ts", "audio.ts",
         ],
       },
       {
         group: "shared lib",
         path: "src/lib",
         files: [
-          "presets.ts",
-          "rows.ts",
-          "scale.ts",
-          "share.ts",
-          "textures.ts",
-          "types.ts",
-          "verdict.ts",
-          "verify-ts.ts",
+          "presets.ts", "verify-ts.ts", "model-geometries.ts", "texture-manager.ts",
+          "textures.ts", "asset-loader.ts", "types.ts",
         ],
-      },
-      {
-        group: "hooks",
-        path: "src/hooks",
-        files: ["useMission.ts"],
-      },
-      {
-        group: "WASM bindings",
-        path: "src/wasm",
-        files: ["kernel.ts", "launch_lab.js", "launch_lab.d.ts", "launch_lab_b64.js", "launch_lab_b64.d.ts"],
       },
       {
         group: "Rust kernel source",
@@ -171,12 +153,46 @@ function buildManifest(): unknown {
           "src/tests/verification.rs",
         ],
       },
+      {
+        group: "tools",
+        path: "tools",
+        files: ["mcp-smoke.mjs", "export_glb.py", "export_glb.sh"],
+      },
+      {
+        group: "public models",
+        path: "public/models",
+        files: [
+          "asteroid-rock.glb", "satellite-dish.glb", "debris-panel.glb",
+          "coin-crystal.glb", "planet-1.glb", "planet-2.glb",
+          "planet-3.glb", "planet-4.glb", "planet-5.glb", "planet-6.glb",
+          "planet-7.glb", "planet-8.glb", "planet-9.glb",
+          "planet-10.glb", "planet-11.glb",
+          "ship-frog.glb", "ship-redpanda.glb", "ship-flamingo.glb",
+          "ship-bee.glb", "ship-liz.glb", "ship-liz-2.glb", "ship-xwing.glb",
+          "astronaut-frog.glb", "astronaut-redpanda.glb",
+          "astronaut-flamingo.glb", "astronaut-bee.glb",
+        ],
+      },
+      {
+        group: "public images",
+        path: "public/images",
+        files: [
+          "stage-violet.jpg", "stage-emerald.jpg", "stage-ember.jpg",
+          "stage-amber.jpg", "stage-ice.jpg", "stage-rose.jpg",
+          "stage-silver.jpg", "stage-event.jpg",
+        ],
+      },
+      {
+        group: "public audio",
+        path: "public/audio",
+        files: ["monume-cyberpunk-603951.mp3"],
+      },
     ],
     kernel: {
       language: "Rust",
       crate: "launch-lab",
       version: "0.1.0",
-      build: "wasm-bindgen cdylib compiled to WebAssembly and embedded as base64 for offline load",
+      build: "wasm-bindgen cdylib compiled to WebAssembly for the crate; the WASM/JS bundle is not embedded in the app, Rust source is retained in wasm-src/ for verification, verify_kernel executes the src/lib/verify-ts.ts analytic mirror",
       entrypoints: ["run_mission_wasm(cfg)", "verify()"],
       integrator: "classical fourth order Runge-Kutta with fixed step",
       forces: [

@@ -1,14 +1,31 @@
 "use client";
 import { useGLTF } from "@react-three/drei";
+import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { useEffect, useMemo, useState } from "react";
-import { loadAssetUrl } from "../lib/asset-loader";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useGame } from "../game/store";
+import { mainRunner } from "../game/runner";
+import {
+  SHIP_FLEET,
+  shipSnapshot,
+  subscribeShip,
+  type ShipOption,
+} from "../game/ship-select";
 
-export function ShipModel({ url, scale = 1, active = false }: { url: string; scale?: number; active?: boolean }) {
+export function ShipModel({
+  url,
+  scale = 1,
+  active = false,
+  option,
+}: {
+  url: string;
+  scale?: number;
+  active?: boolean;
+  option: ShipOption;
+}) {
   const { scene } = useGLTF(url);
   const throttle = useGame().ship.throttle;
-  const ship = useMemo(() => {
+  const { ship, outline } = useMemo(() => {
     const cloned = scene.clone(true);
     cloned.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;
@@ -24,38 +41,101 @@ export function ShipModel({ url, scale = 1, active = false }: { url: string; sca
         if ("metalness" in material) material.metalness = 0.35;
       }
     });
-    return cloned;
+    const outlineClone = scene.clone(true);
+    outlineClone.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      child.material = Array.isArray(child.material)
+        ? child.material.map(
+            () =>
+              new THREE.MeshBasicMaterial({
+                color: "#FF3B30",
+                side: THREE.BackSide,
+                toneMapped: false,
+              })
+          )
+        : new THREE.MeshBasicMaterial({
+            color: "#FF3B30",
+            side: THREE.BackSide,
+            toneMapped: false,
+          });
+    });
+    return { ship: cloned, outline: outlineClone };
   }, [scene]);
 
+  useEffect(() => {
+    return () => {
+      // Materials are per-instance clones; geometry is shared with the cached
+      // GLB scene and must never be disposed here.
+      for (const root of [ship, outline]) {
+        root.traverse((child) => {
+          if (!(child instanceof THREE.Mesh)) return;
+          const materials = Array.isArray(child.material)
+            ? child.material
+            : [child.material];
+          for (const material of materials) material.dispose();
+        });
+      }
+    };
+  }, [ship, outline]);
+
+  const bodyRef = useRef<THREE.Group>(null);
+  const outlineRef = useRef<THREE.Group>(null);
+
+  useFrame(() => {
+    const runner = mainRunner();
+    const iframeActive = runner.state === "flying" && runner.iFramesS > 0;
+    if (bodyRef.current) {
+      bodyRef.current.visible =
+        runner.state !== "crashed" &&
+        (!iframeActive || Math.floor(runner.iFramesS * 12) % 2 === 0);
+    }
+    if (outlineRef.current) {
+      outlineRef.current.visible = iframeActive;
+    }
+  });
+
   return (
-    <group scale={scale} rotation={[0, Math.PI / 2, 0]}>
-      <primitive object={ship} />
-      {(active || throttle > 0) && (
-        <mesh position={[-1.1, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <coneGeometry args={[0.16, 0.7 * Math.max(0.35, throttle) + 0.2, 16]} />
-          <meshBasicMaterial
-            color="#8be9fd"
-            transparent
-            opacity={0.8}
-            blending={THREE.AdditiveBlending}
-            depthWrite={false}
-          />
-        </mesh>
-      )}
+    <group
+      scale={scale * option.scale}
+      rotation={[0, Math.PI / 2 + option.rotationY, 0]}
+    >
+      <group ref={bodyRef}>
+        <primitive object={ship} />
+        {(active || throttle > 0) && (
+          <mesh position={[option.engineOffsetX, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <coneGeometry args={[0.16, 0.7 * Math.max(0.35, throttle) + 0.2, 16]} />
+            <meshBasicMaterial
+              color="#8be9fd"
+              transparent
+              opacity={0.8}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+            />
+          </mesh>
+        )}
+      </group>
+      <group ref={outlineRef} visible={false} scale={1.06}>
+        <primitive object={outline} dispose={null} />
+      </group>
     </group>
   );
 }
 
 export default function Ship({ scale, active }: { scale?: number; active?: boolean }) {
-  const [url, setUrl] = useState<string | null>(null);
+  const option = useSyncExternalStore(subscribeShip, shipSnapshot, shipSnapshot);
+  const url = `/models/${option.file}`;
 
   useEffect(() => {
-    loadAssetUrl("ship-model", "model/gltf-binary")
-      .then(setUrl)
-      .catch(() => {});
+    for (const s of SHIP_FLEET) useGLTF.preload(`/models/${s.file}`);
   }, []);
 
-  if (url === null) return null;
-
-  return <ShipModel url={url} scale={scale} active={active} />;
+  return (
+    <ShipModel
+      key={option.id}
+      url={url}
+      scale={scale}
+      active={active}
+      option={option}
+    />
+  );
 }

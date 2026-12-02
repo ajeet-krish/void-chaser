@@ -11,8 +11,8 @@ import { mainRunner } from "../game/runner";
 import { STAGE_CATALOG, currentStage, getStageState, previousStage, stageProgress } from "../game/stages";
 import type { StageConfig } from "../game/types";
 
-const TEXTURE_WIDTH = 2048;
-const TEXTURE_HEIGHT = 1024;
+const TEXTURE_WIDTH = 4096;
+const TEXTURE_HEIGHT = 2048;
 const SPHERE_RADIUS = 12000;
 const SPHERE_WIDTH_SEGMENTS = 48;
 const SPHERE_HEIGHT_SEGMENTS = 32;
@@ -28,7 +28,7 @@ const NEBULA_ALPHA_SPAN = 0.08;
 
 const GALAXY_CENTER_X = 0.72;
 const GALAXY_CENTER_Y = 0.42;
-const GALAXY_DOT_COUNT = 2500;
+const GALAXY_DOT_COUNT = 4500;
 const GALAXY_ARM_COUNT = 2;
 const GALAXY_THETA_MAX = Math.PI * 4;
 const GALAXY_R_BASE = 8;
@@ -55,7 +55,7 @@ const TWIN_CLUSTER_SIGMA = 70;
 const TWIN_DOT_COUNT = 1000;
 const TWIN_SECONDARY_SCALE = 0.8;
 
-const STAR_COUNT = 1800;
+const STAR_COUNT = 2600;
 
 const STAR_WHITE_SHARE = 0.78;
 const STAR_BLUE_SHARE = 0.9;
@@ -233,7 +233,7 @@ function drawSpiralGalaxy(
     const t = Math.min(radius / maxRadius, 1);
     const color = t < 0.5 ? lerpRgb(core, arm, t * 2) : arm;
     const alpha = (0.9 - t * 0.85) * (0.45 + rand() * 0.55);
-    const size = 0.6 + rand() * 1.6;
+    const size = 0.5 + rand() * 1.4;
     context.fillStyle = rgba(color, alpha);
     context.beginPath();
     context.arc(x, y, size / 2, 0, Math.PI * 2);
@@ -275,7 +275,7 @@ function drawRingGalaxy(
     const t = (radius - RING_RADIUS_MIN) / radiusSpan;
     const color = t < 0.5 ? lerpRgb(core, arm, t * 2) : arm;
     const alpha = (0.85 - t * 0.6) * (0.45 + rand() * 0.55);
-    const size = 0.6 + rand() * 1.6;
+    const size = 0.5 + rand() * 1.4;
     context.fillStyle = rgba(color, alpha);
     context.beginPath();
     context.arc(x, y, size / 2, 0, Math.PI * 2);
@@ -362,7 +362,7 @@ function drawTwinGalaxy(
       const t = Math.min(spread * 0.5, 1);
       const color = t < 0.5 ? lerpRgb(core, arm, t * 2) : arm;
       const alpha = (0.9 - t * 0.85) * (0.45 + rand() * 0.55) * scale;
-      const size = 0.6 + rand() * 1.6;
+      const size = 0.5 + rand() * 1.4;
       context.fillStyle = rgba(color, alpha);
       context.beginPath();
       context.arc(x, y, size / 2, 0, Math.PI * 2);
@@ -438,7 +438,7 @@ function drawStarField(
   for (let i = 0; i < STAR_COUNT; i += 1) {
     const x = rand() * width;
     const y = rand() * height;
-    const radius = (0.5 + rand()) / 2;
+    const radius = (0.4 + rand() * 0.8) / 2;
     const alpha = 0.25 + rand() * 0.65;
     const roll = rand();
     let color = tint;
@@ -451,22 +451,127 @@ function drawStarField(
   }
 }
 
+const STAGE_IMAGE_SOURCES: ReadonlyArray<readonly [string, string]> = [
+  ["violet-drift", "/images/stage-violet.jpg"],
+  ["emerald-reach", "/images/stage-emerald.jpg"],
+  ["ember-wastes", "/images/stage-ember.jpg"],
+  ["ice-hollow", "/images/stage-ice.jpg"],
+  ["amber-shroud", "/images/stage-amber.jpg"],
+  ["rose-cascade", "/images/stage-rose.jpg"],
+  ["silver-veil", "/images/stage-silver.jpg"],
+  ["event-horizon", "/images/stage-event.jpg"],
+];
+
+const stageImages = new Map<string, HTMLImageElement | null>(
+  STAGE_IMAGE_SOURCES.map(
+    ([stageId]): readonly [string, HTMLImageElement | null] => [stageId, null]
+  )
+);
+
+let stageImageLoads: Promise<void>[] | null = null;
+let stageImagesRepainted = false;
+
+/**
+ * Kicks the mapped stage photo loads exactly once and returns their promises.
+ * Keyed by stage id so catalog index shifts cannot misassign a photo.
+ * Called from the component's useMemo rather than module scope because a
+ * "use client" module still evaluates during SSR, where `Image` does not
+ * exist; useMemo only runs client-side.
+ */
+function kickStageImageLoads(): Promise<void>[] {
+  if (stageImageLoads) {
+    return stageImageLoads;
+  }
+  stageImageLoads = STAGE_IMAGE_SOURCES.map(
+    ([stageId, src]) =>
+      new Promise<void>((resolve) => {
+        const image = new Image();
+        image.onload = () => {
+          stageImages.set(stageId, image);
+          resolve();
+        };
+        image.onerror = () => {
+          stageImages.set(stageId, null);
+          resolve();
+        };
+        image.src = src;
+      })
+  );
+  return stageImageLoads;
+}
+
+function drawStagePhoto(
+  context: CanvasRenderingContext2D,
+  stage: StageConfig,
+  photo: HTMLImageElement
+): void {
+  const base = stage.palette.base;
+  const unifier = stage.palette.clouds[2];
+
+  context.globalCompositeOperation = "source-over";
+  context.globalAlpha = 1;
+  context.drawImage(photo, 0, 0, TEXTURE_WIDTH, TEXTURE_HEIGHT);
+
+  context.globalCompositeOperation = "multiply";
+  context.globalAlpha = 0.45;
+  context.fillStyle = base;
+  context.fillRect(0, 0, TEXTURE_WIDTH, TEXTURE_HEIGHT);
+
+  context.globalCompositeOperation = "source-over";
+  context.globalAlpha = 0.12;
+  context.fillStyle = unifier;
+  context.fillRect(0, 0, TEXTURE_WIDTH, TEXTURE_HEIGHT);
+
+  context.globalAlpha = 1;
+  const cornerReach = Math.hypot(TEXTURE_WIDTH / 2, TEXTURE_HEIGHT / 2);
+  const vignette = context.createRadialGradient(
+    TEXTURE_WIDTH / 2,
+    TEXTURE_HEIGHT / 2,
+    0,
+    TEXTURE_WIDTH / 2,
+    TEXTURE_HEIGHT / 2,
+    cornerReach
+  );
+  vignette.addColorStop(0, rgba(hexToRgb(base), 0));
+  vignette.addColorStop(1, rgba(hexToRgb(base), 0.5));
+  context.fillStyle = vignette;
+  context.fillRect(0, 0, TEXTURE_WIDTH, TEXTURE_HEIGHT);
+
+  context.globalCompositeOperation = "source-over";
+  context.globalAlpha = 1;
+}
+
+function paintStage(canvas: HTMLCanvasElement, stage: StageConfig): void {
+  const context = canvas.getContext("2d");
+  if (!context) {
+    return;
+  }
+  const rand = mulberry32(stage.seed);
+  context.globalCompositeOperation = "source-over";
+  context.globalAlpha = 1;
+  context.fillStyle = stage.palette.base;
+  context.fillRect(0, 0, TEXTURE_WIDTH, TEXTURE_HEIGHT);
+  const photo = stageImages.get(stage.id) ?? null;
+  if (photo) {
+    drawStagePhoto(context, stage, photo);
+  }
+  drawNebula(context, rand, TEXTURE_WIDTH, TEXTURE_HEIGHT, stage.palette);
+  drawSky(context, rand, TEXTURE_WIDTH, TEXTURE_HEIGHT, stage);
+  drawStarField(context, rand, TEXTURE_WIDTH, TEXTURE_HEIGHT, stage.palette);
+}
+
 function buildBackdropTexture(stage: StageConfig): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = TEXTURE_WIDTH;
   canvas.height = TEXTURE_HEIGHT;
-  const context = canvas.getContext("2d");
-  if (context) {
-    const rand = mulberry32(stage.seed);
-    context.fillStyle = stage.palette.base;
-    context.fillRect(0, 0, TEXTURE_WIDTH, TEXTURE_HEIGHT);
-    drawNebula(context, rand, TEXTURE_WIDTH, TEXTURE_HEIGHT, stage.palette);
-    drawSky(context, rand, TEXTURE_WIDTH, TEXTURE_HEIGHT, stage);
-    drawStarField(context, rand, TEXTURE_WIDTH, TEXTURE_HEIGHT, stage.palette);
-  }
+  paintStage(canvas, stage);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
+  texture.anisotropy = 16;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = true;
   return texture;
 }
 
@@ -482,12 +587,36 @@ function stageTexture(stage: StageConfig): THREE.CanvasTexture {
   return built;
 }
 
+/**
+ * Once all photo loads have settled, repaint every cached stage canvas in
+ * place so photo-based skies appear without swapping texture objects or
+ * material maps. Stages whose photo failed or that have no mapped photo
+ * repaint procedural-only, identical to their initial build. Runs at most
+ * once across remounts. Iterates the cache so index positions stay irrelevant.
+ */
+function repaintCachedBackdrops(): void {
+  if (stageImagesRepainted) {
+    return;
+  }
+  stageImagesRepainted = true;
+  for (const [stageId, cached] of stageTextureCache) {
+    const stage = STAGE_CATALOG.find((entry) => entry.id === stageId);
+    if (!stage) {
+      continue;
+    }
+    const canvas = cached.image as HTMLCanvasElement;
+    paintStage(canvas, stage);
+    cached.needsUpdate = true;
+  }
+}
+
 export default function SpaceBackdrop() {
   const textures = useMemo(() => {
     const built = new Map<string, THREE.CanvasTexture>();
     for (const stage of STAGE_CATALOG) {
       built.set(stage.id, stageTexture(stage));
     }
+    Promise.all(kickStageImageLoads()).then(repaintCachedBackdrops);
     return built;
   }, []);
 

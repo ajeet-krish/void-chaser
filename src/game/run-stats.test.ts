@@ -1,7 +1,7 @@
 // Phase 5.7 C: tests for the run-stats system (src/game/run-stats.ts).
 //
-// run-stats.ts keeps module-level singleton state (active, timeS, shieldsUsed,
-// kindsSeen, last), so every test starts from a pristine instance via
+// run-stats.ts keeps module-level singleton state (active, timeS, topSpeed,
+// shieldsUsed, kindsSeen, last), so every test starts from a pristine instance via
 // freshRun() (vi.resetModules + dynamic imports of run-stats.ts and stages.ts),
 // the same isolation pattern stages.test.ts and score.test.ts use. Importing
 // stages.ts alongside gives the test the same STAGE_CATALOG instance
@@ -12,7 +12,7 @@
 // checked without driving a whole run. Production call sites: EndlessRig.tsx
 // calls beginRun on launch, sampleRun every accumulated 0.25 s with
 // (sampleAccum, active, activeCount), noteShieldAbsorb when a shield absorbs a
-// hit, and endRun on crash; StarfarerApp.tsx reads lastRun + formatRunReport
+// hit, and endRun on crash; VoidChaserApp.tsx reads lastRun + formatRunReport
 // for the Console view and the clipboard copy.
 import { describe, expect, it, vi } from "vitest";
 
@@ -22,8 +22,8 @@ type RunStatsModule = typeof import("./run-stats");
 type StagesModule = typeof import("./stages");
 
 /** Fresh run-stats world: both modules re-evaluated so the run singleton
- *  (active/timeS/shieldsUsed/kindsSeen/last) and the stage catalog start
- *  pristine. */
+ *  (active/timeS/topSpeed/shieldsUsed/kindsSeen/last) and the stage catalog
+ *  start pristine. */
 async function freshRun(): Promise<{ rs: RunStatsModule; stages: StagesModule }> {
   vi.resetModules();
   const rs = await import("./run-stats");
@@ -69,6 +69,7 @@ function stats(over: Partial<RunStats> = {}): RunStats {
     coins: 27,
     galaxyIndex: 0,
     timeS: 12.34,
+    topSpeed: 0,
     hostileKindsSeen: [],
     shieldsUsed: 0,
     shieldRemaining: true,
@@ -97,6 +98,7 @@ describe("run lifecycle", () => {
       coins: 30,
       galaxyIndex: 2,
       timeS: 1,
+      topSpeed: 0,
       hostileKindsSeen: ["asteroid", "debris", "satellite"],
       shieldsUsed: 0,
       shieldRemaining: false,
@@ -113,6 +115,7 @@ describe("run lifecycle", () => {
       "shieldRemaining",
       "shieldsUsed",
       "timeS",
+      "topSpeed",
     ]);
   });
 
@@ -142,6 +145,22 @@ describe("run lifecycle", () => {
     expect(second.timeS).toBe(0.25);
     expect(second.hostileKindsSeen).toEqual([]);
     expect(second.shieldsUsed).toBe(0);
+  });
+
+  it("records topSpeed from the runner during sampleRun and resets it on beginRun", async () => {
+    const { rs } = await freshRun();
+    const runner = await import("./runner");
+    rs.beginRun();
+    const r = runner.mainRunner();
+    runner.stepRunner(r, 0.1, { dx: 0, dy: 0 });
+    r.speed = 40;
+    rs.sampleRun(0.5, [], 0);
+    expect(mustEnd(rs).topSpeed).toBeGreaterThanOrEqual(40);
+
+    rs.beginRun();
+    r.speed = 0;
+    rs.sampleRun(0.25, [], 0);
+    expect(mustEnd(rs).topSpeed).toBe(0);
   });
 
   it("lastRun() keeps the old report through the next beginRun, then updates on the next endRun", async () => {
@@ -277,6 +296,7 @@ describe("dt guards", () => {
       coins: 0,
       galaxyIndex: 0,
       timeS: 0,
+      topSpeed: 0,
       hostileKindsSeen: [],
       shieldsUsed: 0,
       shieldRemaining: true,
@@ -363,11 +383,11 @@ describe("endRun clamps", () => {
 // 6. formatRunReport: plain-text report for the Console and clipboard
 // ---------------------------------------------------------------------------
 describe("formatRunReport", () => {
-  it("opens with the Starfarer run report header line", async () => {
+  it("opens with the Void Chaser run report header line", async () => {
     const { rs } = await freshRun();
     const out = rs.formatRunReport(stats());
-    expect(out.split("\n")[0]).toBe("Starfarer run report");
-    expect(out).toContain("Starfarer run report");
+    expect(out.split("\n")[0]).toBe("Void Chaser run report");
+    expect(out).toContain("Void Chaser run report");
   });
 
   it("prints the exact score line math (3421 + 270 = 3691), floored", async () => {
@@ -391,10 +411,11 @@ describe("formatRunReport", () => {
     // Pinned names so the lookup is checked against the catalog, not itself.
     expect(stages.STAGE_CATALOG[0].name).toBe("Violet Drift");
     expect(stages.STAGE_CATALOG[2].name).toBe("Ember Wastes");
-    expect(stages.STAGE_CATALOG[3].name).toBe("Ice Hollow");
+    expect(stages.STAGE_CATALOG[3].name).toBe("Amber Shroud");
+    expect(stages.STAGE_CATALOG[7].name).toBe("Event Horizon");
     // Out-of-range clamps to the last galaxy; non-finite falls back.
     expect(rs.formatRunReport(stats({ galaxyIndex: 99 }))).toContain(
-      "Galaxy reached: Ice Hollow"
+      "Galaxy reached: Event Horizon"
     );
     expect(rs.formatRunReport(stats({ galaxyIndex: Number.NaN }))).toContain(
       "Galaxy reached: Violet Drift"
@@ -446,6 +467,7 @@ describe("formatRunReport", () => {
         coins: Number.NaN,
         galaxyIndex: Number.NaN,
         timeS: Number.NaN,
+        topSpeed: Number.NaN,
         shieldsUsed: Number.NaN,
       })
     );
@@ -454,6 +476,7 @@ describe("formatRunReport", () => {
     expect(out).toContain("Coins: 0");
     expect(out).toContain("Score: 0 + 0 = 0");
     expect(out).toContain("Time: 0.0 s");
+    expect(out).toContain("Top speed: 0");
     expect(out).toContain("Shield: 0 charges used");
   });
 });

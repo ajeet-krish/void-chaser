@@ -42,15 +42,20 @@ const ALLOWED_COMPOSITIONS: ReadonlySet<string> = new Set([
 // 1. Catalog integrity
 // ---------------------------------------------------------------------------
 describe("stage catalog integrity", () => {
-  it("has exactly 4 entries with the pinned ids and milestone distances", async () => {
+  it("has exactly 8 entries with the pinned ids and milestone distances", async () => {
     const { stages } = await freshGame();
-    expect(stages.STAGE_CATALOG).toHaveLength(4);
+    expect(stages.STAGE_CATALOG).toHaveLength(8);
     expect(stages.STAGE_ACCENTS).toHaveLength(stages.STAGE_CATALOG.length);
     expect(stages.STAGE_CATALOG.map((s) => s.id)).toEqual([
-      "violet-drift", "emerald-reach", "ember-wastes", "ice-hollow",
+      "violet-drift", "emerald-reach", "ember-wastes", "amber-shroud",
+      "ice-hollow", "rose-cascade", "silver-veil", "event-horizon",
+    ]);
+    expect(stages.STAGE_CATALOG.map((s) => s.name)).toEqual([
+      "Violet Drift", "Emerald Reach", "Ember Wastes", "Amber Shroud",
+      "Ice Hollow", "Rose Cascade", "Silver Veil", "Event Horizon",
     ]);
     expect(stages.STAGE_CATALOG.map((s) => s.milestoneDistance)).toEqual([
-      0, 1200, 3200, 6000,
+      0, 1200, 3200, 4800, 6000, 9500, 14000, 20000,
     ]);
     expect(stages.STAGE_TRANSITION_S).toBe(4);
   });
@@ -124,9 +129,17 @@ describe("stageIndexAt", () => {
     expect(stages.stageIndexAt(1200)).toBe(1);
     expect(stages.stageIndexAt(3199)).toBe(1);
     expect(stages.stageIndexAt(3200)).toBe(2);
-    expect(stages.stageIndexAt(5999)).toBe(2);
-    expect(stages.stageIndexAt(6000)).toBe(3);
-    expect(stages.stageIndexAt(999999)).toBe(3);
+    expect(stages.stageIndexAt(4799)).toBe(2);
+    expect(stages.stageIndexAt(4800)).toBe(3);
+    expect(stages.stageIndexAt(5999)).toBe(3);
+    expect(stages.stageIndexAt(6000)).toBe(4);
+    expect(stages.stageIndexAt(9499)).toBe(4);
+    expect(stages.stageIndexAt(9500)).toBe(5);
+    expect(stages.stageIndexAt(13999)).toBe(5);
+    expect(stages.stageIndexAt(14000)).toBe(6);
+    expect(stages.stageIndexAt(19999)).toBe(6);
+    expect(stages.stageIndexAt(20000)).toBe(7);
+    expect(stages.stageIndexAt(999999)).toBe(7);
   });
 
   it("returns 0 for negative, NaN and infinite distances (verified actual behavior)", async () => {
@@ -252,27 +265,27 @@ describe("advanceStages transitions", () => {
     });
 
     // Also lower distance mid-crossfade: the in-flight transition keeps
-    // ticking toward stage 3, index and prevIndex never go backward.
+    // ticking toward stage 4, index and prevIndex never go backward.
     r.distance = 6000;
     r.runT += 0.125;
     stages.advanceStages(r, 0.125);
-    expect({ ...stages.getStageState() }).toEqual({ index: 3, prevIndex: 2, transitionT: 0 });
+    expect({ ...stages.getStageState() }).toEqual({ index: 4, prevIndex: 2, transitionT: 0 });
 
     r.distance = 0;
     r.runT += 0.125;
     stages.advanceStages(r, 0.125);
     const mid = stages.getStageState();
-    expect(mid.index).toBe(3);
+    expect(mid.index).toBe(4);
     expect(mid.prevIndex).toBe(2);
     expect(mid.transitionT).toBeCloseTo(0.125, 12);
 
-    // And it still completes the forward transition at stage 3.
+    // And it still completes the forward transition at stage 4.
     for (let i = 0; i < 31; i++) {
       r.runT += 0.125;
       stages.advanceStages(r, 0.125);
     }
     expect({ ...stages.getStageState() }).toEqual({
-      index: 3, prevIndex: 3, transitionT: stages.STAGE_TRANSITION_S,
+      index: 4, prevIndex: 4, transitionT: stages.STAGE_TRANSITION_S,
     });
   });
 });
@@ -316,7 +329,7 @@ describe("advanceStages restart reset", () => {
       r.runT += 0.125;
       stages.advanceStages(r, 0.125);
     }
-    expect(stages.getStageState().index).toBe(3);
+    expect(stages.getStageState().index).toBe(4);
 
     runner.restart(r);
     stages.advanceStages(r, 0.05);
@@ -440,7 +453,7 @@ function buildScript(): ScriptStep[] {
   steps.push({ distance: 100, runT: t, dt: 0.125 }); // forward-only dip
   steps.push({ distance: 0, runT: 0, dt: 0.05 }); // restart: runT drops
   steps.push({ distance: 0, runT: 0.05, dt: 0.05 });
-  steps.push({ distance: 6000, runT: 1, dt: 0.05 }); // multi-stage jump -> 3
+  steps.push({ distance: 6000, runT: 1, dt: 0.05 }); // multi-stage jump -> 4
   t = 1;
   for (let i = 0; i < 81; i++) {
     t += 0.05;
@@ -481,14 +494,15 @@ describe("determinism", () => {
 
     expect(trailB).toEqual(trailA);
 
-    // Sanity: the script is non-trivial and exercised every stage plus a restart.
+    // Sanity: the script is non-trivial and exercised multiple stage
+    // crossings, a multi-stage jump that skips index 3, plus a restart.
     expect(trailA).toHaveLength(script.length);
-    expect(new Set(trailA.map((c) => c.index))).toEqual(new Set([0, 1, 2, 3]));
+    expect(new Set(trailA.map((c) => c.index))).toEqual(new Set([0, 1, 2, 4]));
     expect(trailA.some((c) => c.prevIndex !== c.index)).toBe(true); // saw crossfades
     expect(trailA.some((c) => c.progress > 0 && c.progress < 1)).toBe(true); // saw mid-transition progress
     expect(trailA.some((c, i) => i > 0 && c.index === 0 && trailA[i - 1].index !== 0)).toBe(true); // restart observed
     expect(trailA[trailA.length - 1]).toEqual({
-      index: 3, prevIndex: 3, transitionT: 4, progress: 0,
+      index: 4, prevIndex: 4, transitionT: 4, progress: 0,
       current: "ice-hollow", previous: "ice-hollow",
     });
   });
@@ -575,7 +589,7 @@ describe("snapshot consumers", () => {
 
     // Walk forward through every milestone: mid-crossfade pair, then settled pair.
     let expectedIndex = 0;
-    for (const milestone of [1200, 3200, 6000]) {
+    for (const milestone of [1200, 3200, 4800, 6000, 9500, 14000, 20000]) {
       r.distance = milestone;
       r.runT += 1;
       stages.advanceStages(r, 0.125); // cross
@@ -596,7 +610,7 @@ describe("snapshot consumers", () => {
       expect(stages.currentStage()).toBeDefined();
       expect(stages.previousStage()).toBeDefined();
     }
-    expect(stages.getStageState().index).toBe(3);
+    expect(stages.getStageState().index).toBe(7);
 
     // Out-of-range indices clamp to catalog bounds instead of returning undefined.
     const s = stages.getStageState();

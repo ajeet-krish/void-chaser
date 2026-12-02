@@ -3,6 +3,7 @@ import type { RunStats, ObstacleRecord, StageConfig } from "./types";
 import { isHostile } from "./stream";
 import { STAGE_CATALOG } from "./stages";
 import { scoreFor } from "./score";
+import { mainRunner } from "./runner";
 
 /** Forward window around the ship counted as in view for hazard sampling. */
 const HOSTILE_REACH_Z = 120;
@@ -17,6 +18,7 @@ const FALLBACK_GALAXY_NAME = "Violet Drift";
 
 let active = false;
 let timeS = 0;
+let topSpeed = 0;
 let shieldsUsed = 0;
 const kindsSeen = new Set<string>();
 let last: RunStats | null = null;
@@ -39,12 +41,14 @@ function galaxyNameFor(index: number): string {
 export function beginRun(): void {
   active = true;
   timeS = 0;
+  topSpeed = 0;
   shieldsUsed = 0;
   kindsSeen.clear();
 }
 
 /**
- * Advances the run clock by dtS and records every hostile kind within reach
+ * Advances the run clock by dtS, records the runner's current forward speed
+ * as the run's top speed, and records every hostile kind within reach
  * of the ship. count is the live prefix length of obstacles (the stream's
  * activeCount); slots beyond it hold stale records from previous rows and are
  * never examined. Ignored while no run is active or when dtS is not a
@@ -55,6 +59,10 @@ export function sampleRun(dtS: number, obstacles: readonly ObstacleRecord[], cou
     return;
   }
   timeS += dtS;
+  const speed = mainRunner().speed;
+  if (Number.isFinite(speed)) {
+    topSpeed = Math.max(topSpeed, speed);
+  }
   if (kindsSeen.size >= HOSTILE_KIND_LIMIT) {
     return;
   }
@@ -101,6 +109,7 @@ export function endRun(
     coins: safeNumber(coins),
     galaxyIndex: safeNumber(galaxyIndex),
     timeS: safeNumber(timeS),
+    topSpeed: safeNumber(topSpeed),
     hostileKindsSeen: [...kindsSeen].sort(),
     shieldsUsed,
     shieldRemaining,
@@ -126,12 +135,13 @@ export function formatRunReport(stats: RunStats): string {
   const chargeWord = usedCharges === 1 ? "charge" : "charges";
   const shieldState = stats.shieldRemaining ? "held at end" : "spent";
   return [
-    "Starfarer run report",
+    "Void Chaser run report",
     `Distance: ${distance}`,
     `Coins: ${coins}`,
     `Score: ${distance} + ${coinPoints} = ${score}`,
     `Galaxy reached: ${galaxyNameFor(stats.galaxyIndex)}`,
     `Time: ${safeNumber(stats.timeS).toFixed(1)} s`,
+    `Top speed: ${Math.round(safeNumber(stats.topSpeed))}`,
     `Hazards seen: ${hazards}`,
     `Shield: ${usedCharges} ${chargeWord} used, ${shieldState}`,
     `Ended: ${stats.endedAt}`,

@@ -8,18 +8,20 @@ Endless auto-forward runner (Subway Surfers in space) built on the solar-system 
 
 ## Component map
 
-- src/game/runner.ts: pure kinematics (stepRunner, crash, collectCoin, applyBoost, restart) plus the mainRunner lazy singleton.
+- src/game/runner.ts: pure kinematics (stepRunner, crash, restart, collectCoin, collectShield, applySlowmo, collectRepair, applyHit, absorbHit) plus the mainRunner lazy singleton.
 - src/game/stream.ts: seeded pooled obstacle and pickup stream (mulberry32) with fairness invariants: passability, spacing, deterministic replay.
 - src/game/collision.ts: two-sphere swept collision over the frame motion, consuming only the activeCount prefix.
 - src/game/score.ts: scoreFor (floor(distance) + 10 * coins) and monotonic finite-guarded localStorage best.
 - src/game/types.ts: sole shared-shape authority for the whole codebase.
+- src/game/pause.ts: pause store shared by the rig (freezes the sim) and the shell (renders the menu).
+- src/game/leaderboard.ts: device-local arcade top 10 with a session-memory fallback when storage is missing or corrupt.
 - src/scene/EndlessRig.tsx: keyboard input, start gate, crash/collect dispatch, camera, FOV ramp and trauma shake.
-- src/scene/ObstacleStream.tsx: five-kind instanced renderer (hostile rows, coins, boost) over pooled records.
+- src/scene/ObstacleStream.tsx: seven-kind instanced renderer (asteroid, satellite, debris hostiles; coin, shield, slowmo, repair pickups) plus three inverted-hull outline meshes over pooled records.
 - src/scene/DustStreaks.tsx: camera-local speed dust, single LineSegments draw, zero per-frame allocation.
 - src/scene/PlanetParade.tsx: decorative planet flybys round-robinned from the body catalog, never collide.
 - src/scene/SolarSystemCanvas.tsx: single R3F canvas shell, lights, vignette, runner wiring.
 - src/components/HUD.tsx: instrument strip, title screen and game over card, 10 Hz throttled snapshot.
-- src/components/StarfarerApp.tsx: app shell plus Console toggle.
+- src/components/VoidChaserApp.tsx: app shell plus Console toggle.
 - src/lib/texture-manager.ts: shared photo texture singleton over the reviewed TextureManager.
 - tools/mcp-smoke.mjs: 12-check MCP regression over a production build.
 
@@ -50,3 +52,7 @@ Keyboard to EndlessRig intent to stepRunner to stream advance to swept collision
 - HB-017: legacy handler sweep, old free-flight keyboard handlers and store mutation paths removed from the shell.
 - HB-018: disk-verified claims, implementer claims are grep-verified against files on disk before review.
 - HB-003: type check must pass before a phase closes.
+
+## Brand
+
+Game branded Void Chaser (formerly Starfarer); GitHub repo void-chaser. Internal legacy keys (starfarer:bestScore, starfarer:discoveries) intentionally unchanged to preserve saved data.
