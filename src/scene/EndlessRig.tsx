@@ -9,6 +9,7 @@ import { getStream, advanceStream, resetStream, activeObstacles, isHostile, find
 import { sweepFrame } from "../game/collision";
 import { advanceStages, getStageState } from "../game/stages";
 import { loadBest, saveBest } from "../game/score";
+import { beginRun, sampleRun, noteShieldAbsorb, endRun } from "../game/run-stats";
 import type { Runner, RunState, SteerIntent } from "../game/types";
 
 const FOV_BASE = 64;
@@ -46,6 +47,7 @@ const motionScratch = {
 let frameDist0 = 0;
 let frameX0 = 0;
 let frameY0 = 0;
+let sampleAccum = 0;
 
 const TRACKED_KEYS = new Set([
   "KeyW",
@@ -184,11 +186,30 @@ export default function EndlessRig() {
 
       if (runner.state !== lastStateRef.current) {
         lastStateRef.current = runner.state;
-        if (runner.state === "crashed" && runner.score > runner.bestScore) {
-          runner.bestScore = runner.score;
-          saveBest(runner.score);
+        if (runner.state === "flying") {
+          beginRun();
+          sampleAccum = 0;
+        }
+        if (runner.state === "crashed") {
+          if (runner.score > runner.bestScore) {
+            runner.bestScore = runner.score;
+            saveBest(runner.score);
+          }
+          if (sampleAccum > 0) {
+            sampleRun(sampleAccum, activeObstacles(streamState), streamState.activeCount);
+            sampleAccum = 0;
+          }
+          endRun(getStageState().index, runner.coins, runner.distance, runner.shield);
         }
         setEngineOn(runner.state === "flying" || runner.state === "crashed");
+      }
+
+      if (runner.state === "flying") {
+        sampleAccum += dt;
+        if (sampleAccum >= 0.25) {
+          sampleRun(sampleAccum, activeObstacles(streamState), streamState.activeCount);
+          sampleAccum = 0;
+        }
       }
 
       if (runner.state === "flying" && frameDist0 !== runner.distance) {
@@ -212,6 +233,7 @@ export default function EndlessRig() {
                 // Shield absorbed the hit: small shake, no crash. The obstacle
                 // is destroyed so it cannot re-trigger next frame.
                 traumaRef.current = 0.6;
+                noteShieldAbsorb();
                 removeRecord(streamState, rec.id);
               } else {
                 crash(runner);

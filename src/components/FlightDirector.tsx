@@ -17,9 +17,10 @@ type DirectorMessage = {
 };
 
 const SUGGESTIONS = [
-  "What am I looking at?",
-  "Is this real physics?",
-  "Why is Mars red?",
+  "How do I play?",
+  "What do the pickups do?",
+  "What are the galaxies?",
+  "How is score calculated?",
 ];
 
 const STYLES = `
@@ -408,16 +409,13 @@ const STYLES = `
 
 export default function FlightDirector() {
   const snapshot = useGame();
-  const [messages, setMessages] = useState<DirectorMessage[]>(() => {
-    const target = snapshot.targetId ?? "none locked";
-    return [
-      {
-        id: 0,
-        role: "director",
-        text: `Hello, pilot. Flight Director online. Current target: ${target}. Ask me anything about this mission or the physics behind it.`,
-      },
-    ];
-  });
+  const [messages, setMessages] = useState<DirectorMessage[]>(() => [
+    {
+      id: 0,
+      role: "director",
+      text: "Hello, pilot. Flight Director online. Ship: endless runner mode. Ask me anything about this mission or the physics behind it.",
+    },
+  ]);
   const [input, setInput] = useState("");
 
   const ask = (raw: string) => {
@@ -453,12 +451,18 @@ export default function FlightDirector() {
           </span>
         </div>
         <div className="sf-dir-provenance">
-          <span className="sf-dir-prov-text">SANTAI AGENT 366 / KB 835 / CLAUDE HAIKU</span>
+          <span className="sf-dir-prov-text">
+            {`SANTAI AGENT ${DIRECTOR_META.agentId} / KB ${DIRECTOR_META.kbId} / ${DIRECTOR_META.model
+              .split("-")
+              .slice(0, 2)
+              .join(" ")
+              .toUpperCase()}`}
+          </span>
           <a
             className="sf-dir-live"
             href={DIRECTOR_META.agentUrl}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
           >
             ASK LIVE ON SANTAI
           </a>
@@ -496,7 +500,7 @@ export default function FlightDirector() {
           ))}
         </ol>
         <p className="sf-dir-mission-meta">
-          WORKFLOW {MISSION_CARD.sourceWorkflowId} / PUBLISHED {MISSION_CARD.publishedAt}
+          SOURCE {MISSION_CARD.sourceWorkflowId} / PUBLISHED {MISSION_CARD.publishedAt}
         </p>
       </section>
 
@@ -506,7 +510,7 @@ export default function FlightDirector() {
         </h3>
         {recent.length === 0 ? (
           <p className="sf-dir-empty">
-            No entries yet. Fly, scan, or discover something to fill this log.
+            No entries yet. Ask about the run, the pickups, or the physics to fill this log.
           </p>
         ) : (
           <ul className="sf-dir-ev-list">

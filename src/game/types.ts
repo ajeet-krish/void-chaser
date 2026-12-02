@@ -333,3 +333,24 @@ export interface StageState {
 /** Renderable model kinds with a GLB in public/models. Shield intentionally
  *  has no model and stays procedural. */
 export type ModelKind = "asteroid" | "satellite" | "debris" | "coin" | "boost";
+
+// Run report contract (Phase 5.7 C, Santai Tier A)
+
+/** Summary of one completed run, shown in the Console and copied as text. */
+export interface RunStats {
+  /** Corridor units flown. */
+  distance: number;
+  coins: number;
+  /** Index into the galaxy catalog reached at the end of the run. */
+  galaxyIndex: number;
+  /** Seconds spent flying. */
+  timeS: number;
+  /** Distinct hostile kinds that appeared in view during the run. */
+  hostileKindsSeen: string[];
+  /** Shield charges consumed by absorbed hits. */
+  shieldsUsed: number;
+  /** Whether a shield charge was held when the run ended. */
+  shieldRemaining: boolean;
+  /** ISO date the run ended. */
+  endedAt: string;
+}

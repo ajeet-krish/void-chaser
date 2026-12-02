@@ -9,6 +9,8 @@ import {
 } from "react";
 import { TEXTURE_MANIFEST } from "../game/system";
 import { loadDiscoveries } from "../game/store";
+import { lastRun, formatRunReport } from "../game/run-stats";
+import { DIRECTOR_META } from "../game/director-data";
 import FlightDirector from "./FlightDirector";
 import HUD from "./HUD";
 
@@ -206,6 +208,49 @@ const APP_STYLE = `
   line-height: 1.5;
   color: #f4f7ff;
 }
+.sf-run-report {
+  padding: 10px 12px 12px;
+  border-top: 1px solid rgba(98, 114, 164, 0.35);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #8fa0be;
+}
+.sf-run-report-title {
+  margin: 0 0 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #8fa0be;
+}
+.sf-run-report pre {
+  margin: 0;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #f4f7ff;
+}
+.sf-run-report-empty {
+  margin: 0;
+  color: #8fa0be;
+}
+.sf-run-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+a.sf-console-btn {
+  text-decoration: none;
+}
+a.sf-console-btn:focus-visible {
+  outline: 2px solid #ffb86c;
+  outline-offset: 2px;
+}
 `;
 
 function formatKm(value: number): string {
@@ -216,8 +261,11 @@ function formatKm(value: number): string {
 export default function StarfarerApp() {
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [runTick, setRunTick] = useState(0);
+  const [reportCopied, setReportCopied] = useState(false);
   const rulesToggleRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const copyResetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const closeRules = (): void => {
     setRulesOpen(false);
@@ -259,6 +307,38 @@ export default function StarfarerApp() {
   useEffect(() => {
     loadDiscoveries();
   }, []);
+
+  useEffect(() => {
+    if (!consoleOpen) return;
+    const refreshTimer = setInterval(() => setRunTick((n) => n + 1), 1000);
+    return () => clearInterval(refreshTimer);
+  }, [consoleOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (copyResetRef.current !== null) {
+        clearTimeout(copyResetRef.current);
+      }
+    };
+  }, []);
+
+  const copyRunReport = async (): Promise<void> => {
+    const stats = lastRun();
+    if (!stats) return;
+    try {
+      await navigator.clipboard.writeText(formatRunReport(stats));
+      setReportCopied(true);
+      if (copyResetRef.current !== null) {
+        clearTimeout(copyResetRef.current);
+      }
+      copyResetRef.current = setTimeout(() => setReportCopied(false), 1500);
+    } catch {
+      setReportCopied(false);
+    }
+  };
+
+  void runTick;
+  const stats = lastRun();
 
   return (
     <div className="sf-app">
@@ -317,6 +397,35 @@ export default function StarfarerApp() {
 
         {consoleOpen ? (
           <aside className="sf-director-wrap" aria-label="Flight Director">
+            <section className="sf-run-report" aria-label="Last run report">
+              <h2 className="sf-run-report-title">Last run</h2>
+              {stats !== null ? (
+                <>
+                  <pre>{formatRunReport(stats)}</pre>
+                  <div className="sf-run-report-actions">
+                    <button
+                      type="button"
+                      className="sf-console-btn"
+                      onClick={copyRunReport}
+                    >
+                      {reportCopied ? "Copied" : "Copy report"}
+                    </button>
+                    <a
+                      className="sf-console-btn"
+                      href={DIRECTOR_META.agentUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Ask the Flight Director
+                    </a>
+                  </div>
+                </>
+              ) : (
+                <p className="sf-run-report-empty">
+                  No run recorded yet.
+                </p>
+              )}
+            </section>
             <FlightDirector />
             <details className="sf-console-credits">
               <summary>Credits</summary>

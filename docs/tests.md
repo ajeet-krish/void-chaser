@@ -395,3 +395,113 @@ npx tsc --noEmit exit 0
 21 new cases in 1 suite, 21 PASS, 0 FAIL; full suite now 65 cases across 5 suites, 65 PASS, 0 FAIL (up from 44). Coverage of the 8 required areas: catalog integrity (count, monotonic milestones from 0, unique ids, composition set, palette hex with 3-array clouds, distinct seeds); stageIndexAt (all boundary values plus negative/NaN/Infinity actual behavior); advanceStages transitions (cross, settle, forward-only guard under manual distance reduction, float boundary documented); restart reset (mid-transition and later-stage); stageProgress (settled 0, ramp in (0,1), clamp to 1); determinism (two fresh games, identical trajectories); non-finite guards (dt and distance); snapshot consumers (index-matched catalog entries, never undefined, out-of-range clamping). Integrations: the four prior suites (runner 17, stream 13, collision 7, score 7) re-run green unchanged; no prior tests were modified. Invariants exercised: forward-only stage index, progress in [0,1] with monotonic ramp, transitionT clamped to STAGE_TRANSITION_S, restart reset to settled stage 0, stage state determinism. Mutation sanity 7/7 with production SHA verified identical after restore. This section is appended only; the sole file added by this phase is `src/game/stages.test.ts`.
 
 Advisory follow-up (2026-12-01): added `expect(stages.STAGE_ACCENTS).toHaveLength(stages.STAGE_CATALOG.length)` to the catalog integrity suite so an index-alignment drift between STAGE_ACCENTS and STAGE_CATALOG (previously prose-only) fails the test instead of throwing a TypeError in useFrame; `npx vitest run` exit 0 (65/65), `npx tsc --noEmit` exit 0.
+
+## 2026-12-01 - Phase 5.7 C run-stats tests
+
+Source SHA: HEAD 7b2924a0f6cb3846fdbde8ee8010c10d7e07b4b0; run-stats.ts 02fde3f5beeabd2b54265c2fe6941a5f8a4f4ad4 (untracked); run-stats.test.ts 9e22470f7d9a44f5fdd8686f8ef7eca1c5b66206 (new)
+
+### Tests Written
+
+| Test Name | Type | What It Tests |
+|-----------|------|---------------|
+| lifecycle: lastRun() null before any run | unit | Fresh module reports no completed run |
+| lifecycle: beginRun + sampleRun accumulate timeS, exact endRun fields | unit | timeS sums accepted dt, report has exactly the 8 RunStats keys, hostileKindsSeen sorted, endedAt is a valid ISO instant |
+| lifecycle: second endRun returns null (idempotent) | unit | endRun is single-shot, lastRun keeps the first report |
+| lifecycle: beginRun resets accumulators | unit | Second run starts at timeS 0.25 with empty kindsSeen and shieldsUsed 0 despite prior run's 2 s / 1 kind / 2 absorbs |
+| lifecycle: lastRun persists through next beginRun | unit | Old report (by reference and by field) survives the next beginRun, replaced only by the next endRun |
+| bounds: hostile at exact reach boundaries recorded | unit | z -120 and x +/-20 (the inclusive limits) count; sorted kinds observed |
+| bounds: obstacles outside reach ignored | unit | z -150, z -121, x +/-21, z +150 never recorded |
+| bounds: collectibles never recorded | unit | coin / boost / shield inside the window leave kindsSeen empty |
+| bounds: live prefix, hostile at index 3 with count 2 missed | unit | Only slots [0, count) examined |
+| bounds: hostile inside prefix recorded | unit | Positive control: index 1 seen with count 2 |
+| bounds: count > array length clamps to length | unit | count 99 on a 2-entry array still records index 1 |
+| bounds: stale slot beyond count ignored | unit | Hostile parked at index 2 with count 2 not seen (simulated pooled leftover) |
+| bounds: non-finite count examines zero slots | unit | NaN / +Inf / -Inf count all skip the loop; a later finite count still records |
+| dt guard: inactive module leaves no trace | unit | sampleRun before beginRun leaves timeS 0 and no kinds in the following run; endRun returns null while inactive |
+| dt guard: NaN / 0 / -1 dt ignored | unit | timeS is exactly 0.5 after three invalid steps plus one 0.5 step; invalid calls never reach the obstacle loop |
+| noteShieldAbsorb: counts only while active | unit | Pre-begin absorbs ignored, in-run absorbs counted (2) |
+| noteShieldAbsorb: ignores post-endRun calls, resets via beginRun | unit | Absorb after endRun not counted in the next run |
+| endRun clamps: NaN and Infinity primitives | unit | distance / coins / galaxyIndex all 0, JSON.stringify contains neither "NaN" nor "Infinity", corrupted report still formats cleanly |
+| formatRunReport: header line | unit | First line exactly "Starfarer run report" |
+| formatRunReport: exact score line math | unit | "Score: 3421 + 270 = 3691" for distance 3421, coins 27 (and same line for 3421.9 / 27.5 after flooring) |
+| formatRunReport: galaxy names from STAGE_CATALOG | unit | Indices 0 / 2 / 3 match catalog names (pinned: Violet Drift, Ember Wastes, Ice Hollow); index 99 clamps to Ice Hollow; NaN falls back to Violet Drift |
+| formatRunReport: hazards none vs list | unit | "Hazards seen: none" for empty, joined list otherwise |
+| formatRunReport: singular charge vs plural charges | unit | 1 -> "1 charge used" (no "charges" substring), 0 and 3 -> "charges"; "spent" vs "held at end" |
+| formatRunReport: time 1 decimal | unit | 12.34 -> "12.3 s", 5 -> "5.0 s", 12.36 -> "12.4 s" |
+| formatRunReport: no NaN in output | unit | All five numeric fields NaN: no "NaN" anywhere, every line falls back to 0 |
+
+### Test Results
+
+```
+$ npx vitest run
+ ✓ src/game/collision.test.ts (7 tests) 2ms
+ ✓ src/game/score.test.ts (7 tests) 15ms
+ ✓ src/game/runner.test.ts (17 tests) 11ms
+ ✓ src/game/stages.test.ts (21 tests) 44ms
+ ✓ src/game/run-stats.test.ts (25 tests) 60ms
+ ✓ src/game/stream.test.ts (13 tests) 98ms
+
+ Test Files  6 passed (6)
+      Tests  90 passed (90)
+   Duration  395ms
+
+npx vitest run exit 0
+npx tsc --noEmit exit 0
+```
+
+### Evidence Artifacts
+
+| Artifact Type | Command / Capture Method | Result Summary | Source SHA |
+|---------------|--------------------------|----------------|------------|
+| Full suite | `npx vitest run` | exit 0; "Test Files 6 passed (6), Tests 90 passed (90)" (65 baseline + 25 new) | HEAD 7b2924a0f6cb3846fdbde8ee8010c10d7e07b4b0; run-stats.ts 02fde3f5beeabd2b54265c2fe6941a5f8a4f4ad4 |
+| Per-test listing | `npx vitest run src/game/run-stats.test.ts --reporter=verbose` | exit 0; 25 checkmarks, 0 failures; suite 288 ms, tests 37 ms | same as above |
+| Type gate | `npx tsc --noEmit` | exit 0, no output (6 test files type-check under strict mode) | same as above |
+| Invariant (run clock) | exact-fields lifecycle test plus dt-guard test: two 0.5 s samples sum to exactly 1, then 0.25 s restart, then NaN/0/-1 steps leave 0.5 | timeS equals the sum of accepted positive finite dtS only; 0 regressions | run-stats.ts 02fde3f5bee |
+| Invariant (sampling window + dedup) | boundary suite: z -120 / x +/-20 recorded, z -121 / z -150 / x +/-21 / z +150 ignored, one hostile re-sampled across two calls yields one entry, kindsSeen never exceeds the 3 hostile kinds | hostile set is a deduplicated subset of {asteroid, debris, satellite} bounded by reach and by HOSTILE_KIND_LIMIT | run-stats.ts 02fde3f5bee |
+| Invariant (report integrity) | clamp suite: JSON.stringify of NaN-input and Infinity-input reports contains no "NaN" / "Infinity"; formatRunReport over all-NaN fields prints no "NaN" | every published report is JSON-clean and console-clean regardless of corrupt primitives | run-stats.ts 02fde3f5bee |
+
+### Per-Test Results
+
+| Test | Verdict | Duration | Notes |
+|------|---------|----------|-------|
+| lifecycle: lastRun() null before any run | PASS | 18 ms | null on fresh module |
+| lifecycle: accumulate timeS + exact fields | PASS | 2 ms | timeS 1 exact; 8 keys sorted; hostileKindsSeen ["asteroid","debris","satellite"]; ISO endedAt |
+| lifecycle: second endRun returns null | PASS | 2 ms | idempotent; lastRun keeps first report by reference |
+| lifecycle: beginRun resets accumulators | PASS | 1 ms | second run: timeS 0.25, kinds [], shields 0 |
+| lifecycle: lastRun persists through beginRun | PASS | 1 ms | old report by reference until next endRun, then replaced |
+| bounds: exact reach boundaries recorded | PASS | 1 ms | z -120 and x +/-20 inclusive limits honored |
+| bounds: outside reach ignored | PASS | 1 ms | z -150 / -121 / +150, x +/-21 all skipped |
+| bounds: collectibles never recorded | PASS | 1 ms | coin / boost / shield inside window |
+| bounds: count 2 misses hostile at index 3 | PASS | 1 ms | 5-entry array, prefix only |
+| bounds: hostile inside prefix recorded | PASS | 1 ms | positive control, index 1 |
+| bounds: oversized count clamps to length | PASS | 1 ms | count 99 on 2-entry array |
+| bounds: stale slot at index 2 ignored | PASS | 1 ms | count 2, hostile parked at index 2 |
+| bounds: non-finite count examines zero | PASS | 1 ms | NaN / +Inf / -Inf skipped, finite count recovers |
+| dt guard: inactive sampleRun leaves no trace | PASS | 1 ms | endRun null while inactive; fresh run timeS 0, kinds [] |
+| dt guard: NaN / 0 / -1 ignored | PASS | 1 ms | timeS exactly 0.5 after one valid step |
+| noteShieldAbsorb: counts only while active | PASS | 1 ms | 2 in-run absorbs counted, pre-begin ignored |
+| noteShieldAbsorb: post-endRun ignored, beginRun resets | PASS | 0 ms | next run reports 0 |
+| endRun clamps: NaN + Infinity primitives | PASS | 1 ms | all fields 0; JSON clean of "NaN" and "Infinity" |
+| formatRunReport: header line | PASS | 1 ms | first line exact |
+| formatRunReport: exact score line | PASS | 1 ms | "3421 + 270 = 3691" exact; fractional variant same line |
+| formatRunReport: galaxy names | PASS | 1 ms | catalog-derived for 0/2/3; 99 clamps to Ice Hollow; NaN falls back |
+| formatRunReport: hazards none vs list | PASS | 1 ms | "none" and joined list |
+| formatRunReport: charge wording | PASS | 1 ms | singular at 1, plural at 0/3, spent vs held at end |
+| formatRunReport: time 1 decimal | PASS | 1 ms | 12.3 / 5.0 / 12.4 s |
+| formatRunReport: no NaN output | PASS | 1 ms | all-NaN stats print zeros |
+| `npx vitest run` | PASS | 395 ms | exit 0, 90/90 |
+| `npx tsc --noEmit` | PASS | n/a | exit 0 |
+
+### Findings (reported, no production change made)
+
+| # | Finding | Root Cause | Classification |
+|---|---------|-----------|----------------|
+| 1 | `sampleRun`'s inactive guard (`if (!active ...) return`) is not directly observable through the public API: `beginRun` resets `timeS` and `kindsSeen` anyway, so pre-begin or post-end sampling cannot surface in any later report | State reset overlaps with the guard | Coverage limitation, not a bug: the test locks the observable contract (endRun returns null while inactive; a fresh run starts at timeS 0 with no kinds). The guard still matters for the no-trace guarantee if `beginRun` were ever changed to not clear state |
+| 2 | Fractional `count` is not floored: `Math.min(Math.max(count, 0), obstacles.length)` with count 2.5 would examine slot 2 (loop condition `i < 2.5`) | Clamp uses min/max only, no `Math.floor` | Unreachable in production: `activeCount` in stream.ts only ever changes by `++` / `--`, so it is always an integer. Test asserts the reachable integer behavior (count 99 clamps to length); fractional behavior deliberately not asserted so a future `Math.floor` cannot break the suite |
+| 3 | `endRun` stores `galaxyIndex` through `safeNumber` without flooring, so a corrupt fractional input (e.g. 1.7) would persist in the stored report | `safeNumber` preserves finite values as-is | Unreachable in production: EndlessRig passes `getStageState().index`, always an integer; the only consumer (`formatRunReport` via StarfarerApp) truncates through `galaxyNameFor`. Advisory only |
+
+No production bugs found; all 25 new tests pass and no production module was modified.
+
+### Coverage Summary
+
+25 new cases in 1 suite, 25 PASS, 0 FAIL; full suite now 90 cases across 6 suites, 90 PASS, 0 FAIL (up from 65, exceeding the expected 65 + N where N = 25). Coverage of the 7 required areas: lifecycle (null before, accumulation, exact 8-field report, idempotent endRun, beginRun reset, lastRun persistence across a second beginRun); sampling bounds (inclusive reach boundaries on z and x, far-obstacle rejection at z -150 and beyond, collectible exclusion, live-prefix count bound both directions, stale-slot exclusion, non-finite count, oversized count clamping); dt guards (inactive module and NaN/0/-1 steps); noteShieldAbsorb (active-window counting and beginRun reset); endRun clamps (NaN and Infinity primitives, JSON.stringify clean); formatRunReport (header, exact score-line math 3421 + 270 = 3691, STAGE_CATALOG galaxy names for indices 0/2/3 plus clamp and fallback, "none" hazards, singular/plural charge wording, one-decimal time, NaN-free output). Integrations: the five prior suites (runner 17, stream 13, collision 7, score 7, stages 21) re-run green unchanged; no prior tests were modified. Isolation follows the established `vi.resetModules()` + dynamic import pattern (freshRun), so the run-stats singleton never leaks between tests. Invariants exercised: run clock equals the sum of accepted positive finite dtS; hostile kinds are a deduplicated 3-element-max set bounded by the reach window; every published report is JSON-clean regardless of corrupt primitives. This section is appended only; the sole file added by this phase is `src/game/run-stats.test.ts`.
