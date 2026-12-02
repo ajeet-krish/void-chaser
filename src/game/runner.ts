@@ -33,10 +33,14 @@ export const RUNNER_TUNING = {
   BANK_MAX_RAD: 0.7,
   /** Time constant in seconds for bank smoothing. */
   BANK_TAU_S: 0.3,
-  /** Forward speed multiplier while boost is active. */
-  BOOST_FACTOR: 1.6,
-  /** Boost duration in seconds granted by applyBoost. */
-  BOOST_DURATION_S: 4,
+  /** Hull points. */
+  HP_MAX: 3,
+  /** Invulnerability seconds after a hit. */
+  IFRAMES_S: 1.2,
+  /** Forward speed multiplier during slow motion. */
+  SLOWMO_FACTOR: 0.45,
+  /** Slow-motion duration seconds. */
+  SLOWMO_DURATION_S: 3.5,
   /** Largest accepted step in seconds; larger values are clamped. */
   MAX_TICK_DT_S: 0.1,
   /** Arcade conversion: one corridor unit displayed as one kilometer. */
@@ -62,7 +66,9 @@ export function createRunner(): Runner {
     coins: 0,
     score: 0,
     bestScore: 0,
-    boostRemainingS: 0,
+    hp: RUNNER_TUNING.HP_MAX,
+    iFramesS: 0,
+    slowmoRemainingS: 0,
     shield: true,
     bank: 0,
   };
@@ -118,8 +124,9 @@ export function stepRunner(r: Runner, dtS: number, intent: SteerIntent): void {
     Math.min(tuning.CORRIDOR_HALF_H, nextY),
   );
 
-  r.boostRemainingS = Math.max(0, r.boostRemainingS - dt);
-  const forwardFactor = r.boostRemainingS > 0 ? tuning.BOOST_FACTOR : 1;
+  r.iFramesS = Math.max(0, r.iFramesS - dt);
+  r.slowmoRemainingS = Math.max(0, r.slowmoRemainingS - dt);
+  const forwardFactor = r.slowmoRemainingS > 0 ? tuning.SLOWMO_FACTOR : 1;
   r.distance += r.speed * forwardFactor * dt;
 
   // Positive latVelX moves right, so positive bank rolls right about the
@@ -153,15 +160,11 @@ export function restart(r: Runner): void {
   r.latVelY = 0;
   r.coins = 0;
   r.score = 0;
-  r.boostRemainingS = 0;
+  r.hp = RUNNER_TUNING.HP_MAX;
+  r.iFramesS = 0;
+  r.slowmoRemainingS = 0;
   r.shield = true;
   r.bank = 0;
-}
-
-/** Refills boost to one full duration. Repeated calls do not stack beyond
- *  a single duration. */
-export function applyBoost(r: Runner): void {
-  r.boostRemainingS = RUNNER_TUNING.BOOST_DURATION_S;
 }
 
 /** Credits one collected coin. Only a live run collects; the score field is
@@ -192,6 +195,35 @@ export function absorbHit(r: Runner): boolean {
   return false;
 }
 
+/** Refills slow motion. Only a live run collects. */
+export function applySlowmo(r: Runner): void {
+  if (r.state !== "flying") {
+    return;
+  }
+  r.slowmoRemainingS = RUNNER_TUNING.SLOWMO_DURATION_S;
+}
+
+/** Restores one hull point when damaged. Returns false when already full,
+ *  so the caller can leave the pickup uncollected. */
+export function collectRepair(r: Runner): boolean {
+  if (r.state !== "flying" || r.hp >= RUNNER_TUNING.HP_MAX) {
+    return false;
+  }
+  r.hp += 1;
+  return true;
+}
+
+/** Applies one hostile hit: i-frames absorb it, otherwise one hull point is
+ *  lost and fresh i-frames start. Returns how the hit resolved. */
+export function applyHit(r: Runner): "iframe" | "damaged" | "dead" {
+  if (r.iFramesS > 0) {
+    return "iframe";
+  }
+  r.hp = Math.max(0, r.hp - 1);
+  r.iFramesS = RUNNER_TUNING.IFRAMES_S;
+  return r.hp <= 0 ? "dead" : "damaged";
+}
+
 /** Plain object copy for the React store. Allocation happens here only, and
  *  callers invoke it at throttled intervals. */
 export function snapshotOf(r: Runner): RunnerSnapshot {
@@ -204,7 +236,9 @@ export function snapshotOf(r: Runner): RunnerSnapshot {
     coins: r.coins,
     score: r.score,
     bestScore: r.bestScore,
-    boostRemainingS: r.boostRemainingS,
+    hp: r.hp,
+    iFramesS: r.iFramesS,
+    slowmoRemainingS: r.slowmoRemainingS,
     shield: r.shield,
     bank: r.bank,
   };
@@ -223,7 +257,9 @@ function runIsFinite(r: Runner): boolean {
     && Number.isFinite(r.latVelY)
     && Number.isFinite(r.coins)
     && Number.isFinite(r.score)
-    && Number.isFinite(r.boostRemainingS)
+    && Number.isFinite(r.hp)
+    && Number.isFinite(r.iFramesS)
+    && Number.isFinite(r.slowmoRemainingS)
     && Number.isFinite(r.bank)
   );
 }

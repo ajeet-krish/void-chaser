@@ -505,3 +505,161 @@ No production bugs found; all 25 new tests pass and no production module was mod
 ### Coverage Summary
 
 25 new cases in 1 suite, 25 PASS, 0 FAIL; full suite now 90 cases across 6 suites, 90 PASS, 0 FAIL (up from 65, exceeding the expected 65 + N where N = 25). Coverage of the 7 required areas: lifecycle (null before, accumulation, exact 8-field report, idempotent endRun, beginRun reset, lastRun persistence across a second beginRun); sampling bounds (inclusive reach boundaries on z and x, far-obstacle rejection at z -150 and beyond, collectible exclusion, live-prefix count bound both directions, stale-slot exclusion, non-finite count, oversized count clamping); dt guards (inactive module and NaN/0/-1 steps); noteShieldAbsorb (active-window counting and beginRun reset); endRun clamps (NaN and Infinity primitives, JSON.stringify clean); formatRunReport (header, exact score-line math 3421 + 270 = 3691, STAGE_CATALOG galaxy names for indices 0/2/3 plus clamp and fallback, "none" hazards, singular/plural charge wording, one-decimal time, NaN-free output). Integrations: the five prior suites (runner 17, stream 13, collision 7, score 7, stages 21) re-run green unchanged; no prior tests were modified. Isolation follows the established `vi.resetModules()` + dynamic import pattern (freshRun), so the run-stats singleton never leaks between tests. Invariants exercised: run clock equals the sum of accepted positive finite dtS; hostile kinds are a deduplicated 3-element-max set bounded by the reach window; every published report is JSON-clean regardless of corrupt primitives. This section is appended only; the sole file added by this phase is `src/game/run-stats.test.ts`.
+
+## 2026-12-01 - Playtest round 3: Test Report
+
+Playtest round 3 production changes under test: RUNNER_TUNING now pins HP_MAX 3, IFRAMES_S 1.2, SLOWMO_FACTOR 0.45 and SLOWMO_DURATION_S 3.5 while BOOST_FACTOR and BOOST_DURATION_S are gone; the Runner carries hp, iFramesS and slowmoRemainingS while boostRemainingS is gone; new exports applySlowmo, collectRepair (false at full hull) and applyHit ("iframe" | "damaged" | "dead"); the stream breather chain is slow-mo (cooldown 8, chance 0.35) XOR shield (12, 0.25) XOR repair (10, 0.25, only when r.hp < HP_MAX) with rowsSinceSlowmo and rowsSinceRepair replacing rowsSinceBoost; stage milestones moved from 0/2500/5500/9000 to 0/1200/3200/6000; ObstacleKind grew to 7 kinds. Test files only: `src/game/runner.test.ts` (17 -> 22 cases), `src/game/stream.test.ts` (13 -> 15), `src/game/stages.test.ts` (21, boundary values re-pinned), `src/game/run-stats.test.ts` (25, "boost" kind references swapped). No production module was touched by testing.
+
+Source SHAs at test time: HEAD 367795a77ecabba9ecb977a247dda3f525ff2c1c (round-3 changes uncommitted); runner.ts e8edf1a18238adcef62a35d2158c964300c38fbd, stream.ts f029b835950da0a18dbce5355426cb63517c6811, stages.ts a4a3f0afc8e87538ed774f4efaa7e05420304587, types.ts ed06b9a78d09c7ea5d3c3752f4c4c3857eb2564b. Test SHAs: runner.test.ts b4abd0e2d0d8454ea91672acdadfc3cc05072d7d, stream.test.ts d32bc8e4944a7b39d9991c4a4f6f57d439f4c711, stages.test.ts 506999a985c1c51c4ea2df8cfde8dd9b3ca758d8, run-stats.test.ts f67ebf92b7dddb9d0353ca1ef403ecd381780260.
+
+Gate results: `npx vitest run` exit 0 (97/97); `npx tsc --noEmit` exit 0. Baseline before updates: `npx vitest run` exit 1 (7 failed, 83 passed of 90) and `npx tsc --noEmit` exit 1 (20 type errors, every one of them in test files).
+
+### Tests Written and Updated
+
+| Test Name | Type | What It Tests |
+|-----------|------|---------------|
+| runner slow motion ratio (replaces boost ratio) | unit | two runners stepped in lockstep: post-decrement ratio of distance sums equals SLOWMO_FACTOR 0.45 within 1e-6 over the 70-step window, slowed runner trails the plain one, clock reaches ~0 inside the window and exactly 0 one step later, after which increments match the plain runner |
+| runner slow-mo clock (new) | unit | applySlowmo refills to SLOWMO_DURATION_S 3.5, never stacks additively, refills from a partial clock back to full, ticks down by dt per step, clamps at exactly 0, and no-ops in ready and crashed states; snapshotOf mirrors the clock |
+| runner hull and i-frames: create/snapshot (new) | unit | createRunner starts hp = HP_MAX 3 with both clocks at 0; snapshotOf mirrors hp, iFramesS and slowmoRemainingS |
+| runner hull and i-frames: applyHit chain (new) | unit | 3 -> 2 -> 1 -> dead on the third unshielded hit; repeat hits inside the window return "iframe" without touching hp or the clock; iFramesS decrements in stepRunner (1.2 -> 1.15 after one 0.05 s step), clamps at exactly 0, and each real hit grants a fresh 1.2 s; restart restores HP_MAX and clears both clocks |
+| runner collectRepair (new) | unit | +1 while flying and damaged (1 -> 2 -> 3), false with no change at full hull, false in ready and false in crashed, restart lands ready at full hull with collect refused |
+| runner round-3 tuning pins (new) | unit | HP_MAX 3, IFRAMES_S 1.2, SLOWMO_FACTOR 0.45 (strictly in (0,1)), SLOWMO_DURATION_S 3.5; Object.keys proves BOOST_FACTOR, BOOST_DURATION_S and boostRemainingS are gone while hp, iFramesS and slowmoRemainingS exist on both the runner and the snapshot |
+| runner restart (extended) | unit | now also spends a slow-mo clock and drains hp to 1 before restart; asserts RUN_FIELDS zeroed (iFramesS and slowmoRemainingS included, hp excluded by design), shield restored, and hp restored to HP_MAX |
+| stream slow-mo discipline (renamed from boost) | invariant | 5000-tick run: kind "slowmo" only on breather rows, fields radius 1.1 / (0,0) / spin 0 / spawn >= 40, >= 8-row cooldown (>= 120 units apart), >= 10 cells appear, every complete 3000-unit bucket late in the run holds >= 1 (measured 2, 4, 2) |
+| stream repair discipline: full hull (new) | invariant | 15,000 ticks at hp = HP_MAX: exactly 0 repair records while slow-mo (42) and shields (24) keep spawning, rowsSinceRepair keeps climbing (1249) with nothing to reset it |
+| stream repair discipline: damaged hull (new) | invariant | hp forced to 2 via applyHit: repairs appear (21 measured) on breather rows only, row-index gaps >= REPAIR_COOLDOWN_ROWS 10 and distance gaps >= 150 units, repair fields radius 1.1 at (0,0) spin 0, one pickup per breather row across the whole slow-mo/shield/repair chain, rowsSinceShield / rowsSinceSlowmo / rowsSinceRepair counter identities all match |
+| stream shield discipline (updated) | invariant | boost references replaced with slow-mo; adds the full-hull repair assertion (0 repairs while hp = HP_MAX) and extends the one-pickup XOR to all three pickup kinds; counter cadence now checks rowsSinceSlowmo and rowsSinceShield |
+| stream pool bound (re-derived) | invariant | worst case re-derived as 7 live rows x 5 records = 35 (a breather row contributes at most 1 pickup, which is <= 5, so round 2's +1 boost slack is unnecessary); bound constant updated 36 -> 35 with the derivation in the comment; observed max live 18 |
+| stream reset scalars (updated) | invariant | streamScalars now tracks rowsSinceSlowmo, rowsSinceShield and rowsSinceRepair (rowsSinceBoost removed) |
+| stream isHostile (updated) | unit | table now covers all 7 kinds: asteroid/satellite/debris true; coin/shield/slowmo/repair false |
+| stages boundaries (re-pinned) | unit | catalog pins [0, 1200, 3200, 6000]; stageIndexAt checked at 0/1199/1200/3199/3200/5999/6000/999999; every transition, restart, stageProgress, non-finite guard and snapshot-consumer test re-based from 2500/5500/9000 onto 1200/3200/6000; determinism script checkpoints updated (1199/1200 approach, 3200 re-cross, 6000 multi-stage jump) with the same final checkpoint {3,3,4, ice-hollow} |
+| run-stats collectible kinds (updated) | unit | "boost" replaced by "slowmo"; the never-recorded suite now samples all four collect kinds (coin, slowmo, shield, repair) with count 4 |
+
+### Test Results
+
+```
+ RUN  v3.2.7 /Users/ajeet/Projects/Hackathons/launch-lab-3d
+ ✓ src/game/collision.test.ts (7 tests) 3ms
+ ✓ src/game/score.test.ts (7 tests) 21ms
+ ✓ src/game/runner.test.ts (22 tests) 38ms
+ ✓ src/game/stages.test.ts (21 tests) 72ms
+ ✓ src/game/run-stats.test.ts (25 tests) 91ms
+ ✓ src/game/stream.test.ts (15 tests) 111ms
+
+ Test Files  6 passed (6)
+      Tests  97 passed (97)
+   Duration  456ms
+
+npx vitest run exit 0
+npx tsc --noEmit exit 0 (empty output)
+```
+
+### Evidence Artifacts
+
+| Artifact Type | Command / Capture Method | Result Summary | Source SHA |
+|---------------|--------------------------|----------------|------------|
+| Full suite | `npx vitest run` | exit 0; "Test Files 6 passed (6), Tests 97 passed (97)" (baseline before updates: exit 1, 7 failed / 83 passed of 90 across 6 files) | HEAD 367795a77eca; runner.ts e8edf1a18238, stream.ts f029b835950d, stages.ts a4a3f0afc8e8 |
+| Per-test listing | `npx vitest run --reporter=verbose` | exit 0; 97 checkmarks, 0 failures; slow-mo ratio 1 ms, hull/i-frame chain 0 ms, repair damaged-hull suite 9 ms | same as above |
+| Type gate | `npx tsc --noEmit` | exit 0, no output (6 test files type-check under strict mode; baseline had 20 errors, all in test files) | same as above |
+| Invariant (slow-mo physics) | two-runner lockstep inside the slow-mo ratio test | sum of distance increments over the 70-step window: slowed/plain = 0.45 within 1e-6; slowed runner trails; clock exactly 0 one step past the window; post-window increments match the plain runner to 1e-9 | runner.ts e8edf1a18238 |
+| Invariant (hull/i-frame lifecycle) | applyHit chain test plus restart restore | 3 -> 2 -> 1 -> dead, "iframe" absorbs repeats without extending the clock, iFramesS 1.15 after one 0.05 s step then exactly 0 after expiry, every real hit grants a fresh 1.2 s, restart restores HP_MAX 3 and clears both clocks | runner.ts e8edf1a18238 |
+| Invariant (repair gate) | two 15,000-tick stream runs, hp = 3 vs hp = 2 (seed 12345, dt 0.05) | 0 repairs at full hull vs 21 repairs at hp 2; min repair row gap 10 = REPAIR_COOLDOWN_ROWS, min distance gap 370.66 >= 150; rowsSinceRepair 1249 (never reset) vs 109 | stream.ts f029b835950d |
+| Invariant (conservation + pool) | free-list loop `activeCount + free.length === POOL_CAPACITY` inside the pool-bounds test over 10,000 ticks | 0 conservation violations, 0 cap violations, max live 18 <= derived bound 35 (round-2 bound was 36) | stream.ts f029b835950d |
+| Invariant (one pickup per breather) | pickup grouping in the shield and repair suites over 15,000 ticks each | 0 rows carrying two pickups across slow-mo, shield and repair; 0 pickup rows carrying hostiles | stream.ts f029b835950d |
+| Invariant (stage determinism) | same scripted distance/dt sequence from two fresh modules | byte-identical state trajectories, indices {0,1,2,3} all visited, restart observed, final checkpoint {index 3, prevIndex 3, transitionT 4, ice-hollow} | stages.ts a4a3f0afc8e8 |
+| Invariant (coin dressing unchanged) | dressed fraction over eligible hostile rows >= 52, 10,000 ticks, seed 12345 | 307/724 = 0.4240, identical to the round-2 pin (the repair leg short-circuits its RNG draw on a full hull, so the full-hull draw sequence is unchanged) | stream.ts f029b835950d |
+| Scratch probes (deleted after capture) | temporary `src/game/zz-round3-probe*.test.ts` driving 5,000 / 10,000 / 15,000-tick runs and printing cadence JSON; files removed before the final run | captured every cadence number in the table below; `git status` shows no probe files left | probes not committed |
+
+### Per-Test Results
+
+| Test | Verdict | Duration | Notes |
+|------|---------|----------|-------|
+| runner auto-start | PASS | 1 ms | unchanged |
+| runner speed ramp closed form @50s | PASS | 1 ms | unchanged |
+| runner strict < SPEED_MAX @1000s | PASS | 1 ms | unchanged |
+| runner frame-rate independence | PASS | 0 ms | unchanged |
+| runner corridor/steering/bank (3) | PASS | 2 ms | unchanged |
+| runner slow motion ratio (updated from boost) | PASS | 1 ms | ratio 0.45 within 1e-6, 70-step window, clock exact 0 one step later |
+| runner slow-mo clock (new) | PASS | 1 ms | refill/no-stack/gating/clamp semantics |
+| runner crash freeze | PASS | 0 ms | unchanged |
+| runner restart (extended) | PASS | 0 ms | now also restores HP_MAX and clears both clocks |
+| runner invalid dt | PASS | 0 ms | unchanged |
+| runner 10,000 mixed steps (updated) | PASS | 4 ms | applySlowmo every 500 steps; asserts slowmo bounds, iFramesS >= 0, hp = HP_MAX |
+| runner non-finite reset | PASS | 0 ms | unchanged |
+| runner coin scoring | PASS | 0 ms | unchanged |
+| runner shield lifecycle (3) | PASS | 0 ms | unchanged, still green with round-3 tuning |
+| runner hull: create/snapshot (new) | PASS | 0 ms | hp 3, both clocks 0, snapshot mirrors |
+| runner hull: applyHit chain (new) | PASS | 0 ms | 3->2->1->dead, iframe absorption, fresh 1.2 s, restart restore |
+| runner repair: collectRepair (new) | PASS | 0 ms | +1 damaged, false at full, false ready/crashed |
+| runner round-3 tuning pins (new) | PASS | 1 ms | new constants pinned, removed constants proven absent |
+| stages catalog integrity (6) | PASS | 24 ms | milestone pin now [0, 1200, 3200, 6000] |
+| stages stageIndexAt: boundary map (updated) | PASS | 2 ms | 0/1199/1200/3199/3200/5999/6000/999999 all correct |
+| stages stageIndexAt: non-finite | PASS | 3 ms | unchanged |
+| stages advanceStages transitions (4, updated) | PASS | 5 ms | crossing/settle/float-boundary re-based on 1200; never-regress walk re-based on 3200 with the stage-3 jump at 6000 |
+| stages restart reset (2, updated) | PASS | 3 ms | mid-transition restart from 1200, later-stage restart from 6000 |
+| stages stageProgress (3, updated) | PASS | 6 ms | settled/ramp/clamp tests re-based on 1200 |
+| stages determinism (updated script) | PASS | 3 ms | 1199/1200/3200/6000 checkpoints, final {3,3,4,ice-hollow} |
+| stages non-finite guards (2, updated) | PASS | 5 ms | re-based on 1200 |
+| stages snapshot consumers (updated) | PASS | 2 ms | milestone walk [1200, 3200, 6000], farthest-galaxy clamp to Ice Hollow intact |
+| run-stats lifecycle (5) | PASS | 28 ms | unchanged |
+| run-stats sampling bounds (8, 2 updated) | PASS | 22 ms | collectible suites now use coin/slowmo/shield/repair |
+| run-stats dt guards (2) | PASS | 4 ms | unchanged |
+| run-stats noteShieldAbsorb (2) | PASS | 6 ms | unchanged |
+| run-stats endRun clamps | PASS | 2 ms | unchanged |
+| run-stats formatRunReport (7) | PASS | 17 ms | unchanged; farthest-galaxy "Ice Hollow" still correct with the new milestones |
+| stream determinism | PASS | 5 ms | unchanged |
+| stream passability | PASS | 18 ms | unchanged |
+| stream first hazard | PASS | 1 ms | unchanged |
+| stream two-block discipline | PASS | 3 ms | unchanged |
+| stream spacing | PASS | 1 ms | unchanged |
+| stream pool bounds (re-derived) | PASS | 1 ms | bound 35, conservation 0 violations, observed max 18 |
+| stream despawn | PASS | 1 ms | unchanged |
+| stream reset (updated scalars) | PASS | 0 ms | rowsSinceSlowmo/Shield/Repair pristine after reset |
+| stream coin dressing | PASS | 16 ms | 307/724 = 0.4240 in band, 0 field/col/orphan violations |
+| stream slow-mo discipline (renamed) | PASS | 2 ms | 15 cells, buckets 2/4/2, min spacing 276.41 >= 120 |
+| stream shield discipline (updated) | PASS | 8 ms | 24 shields, 42 slow-mo, 0 repairs at full hull, 0 multi-pickup rows, both counter identities matched |
+| stream repair: full hull (new) | PASS | 2 ms | 0 repairs, 42 slow-mo, 24 shields, rowsSinceRepair 1249, distance 44741 |
+| stream repair: damaged hull (new) | PASS | 9 ms | 21 repairs, min row gap 10, min distance gap 370.66, XOR holds, all three counter identities matched, hp stays 2 |
+| stream record removal | PASS | 1 ms | unchanged |
+| stream hostile classification (7 kinds) | PASS | 0 ms | 3 hostile true, 4 collectibles false |
+| collision suite | PASS | 3 ms | 7/7 unchanged |
+| score suite | PASS | 21 ms | 7/7 unchanged |
+| `npx vitest run` | PASS | 456 ms | exit 0, 97/97 |
+| `npx tsc --noEmit` | PASS | n/a | exit 0 |
+
+### Failure Analysis (baseline drift, all resolved in test files)
+
+| Test | Root Cause | Suggested Fix |
+|------|-----------|---------------|
+| runner boost ratio, runner restart, runner 10,000 mixed steps (3 baseline FAILs) | Test drift, not a production bug: the tests imported and called `applyBoost`, which no longer exists, and read `boostRemainingS` / `T.BOOST_DURATION_S` / `T.BOOST_FACTOR`, all removed in round 3 | Fixed: boost ratio replaced with the slow-mo ratio test (0.45x over the same two-runner pattern), restart and mixed-step tests now use applySlowmo and the slow-mo/i-frame/hp fields; RUN_FIELDS swapped boostRemainingS for iFramesS and slowmoRemainingS |
+| stages catalog pin (baseline FAIL) | Test drift: milestones changed from 0/2500/5500/9000 to 0/1200/3200/6000 | Fixed: pin updated and every boundary-dependent value re-based (stageIndexAt, transitions, restarts, stageProgress, determinism script, guards, snapshot walk) |
+| stages stageIndexAt(2499) (baseline FAIL) | Test drift: 2499 >= 1200 now maps to index 1, so the old approach-side expectation was wrong under the new catalog | Fixed: boundary cases rewritten as 0/1199/1200/3199/3200/5999/6000/999999 |
+| stream boost discipline (baseline FAIL) | Test drift: no "boost" kind exists, so zero records matched and the suite could never see a pickup | Fixed: suite renamed and re-pointed at kind "slowmo" with the mirrored SLOWMO_COOLDOWN_ROWS = 8 constant; all cadence numbers re-measured |
+| stream shield discipline (baseline FAIL) | Same drift: the suite asserted >= 10 boosts as a sanity check on the shared breather chain | Fixed: replaced with slow-mo counts, plus the new full-hull repair assertion and the three-way XOR grouping |
+| tsc --noEmit (baseline exit 1, 20 errors) | 14 errors in runner.test.ts (applyBoost export, boostRemainingS, BOOST_* tuning keys), 6 in stream.test.ts (rowsSinceBoost, "boost" comparisons, "boost" ObstacleKind), 2 in run-stats.test.ts ("boost" is not an ObstacleKind) | Fixed: all references replaced with slow-mo/repair equivalents; negative assertions now lock the absence of the removed constants |
+
+### Production Findings (reported only; no production file was modified)
+
+| # | Finding | Root Cause | Classification |
+|---|---------|-----------|----------------|
+| 1 | `src/game/director-data.ts` is stale in five places after round 3: line 13 and line 53 still say "Galaxies change at 2,500, 5,500 and 9,000" (now 1,200 / 3,200 / 6,000); lines 13, 23, 43 and 73 still describe the removed "green cube boost 1.6x for 4 seconds"; lines 13 and 23 still say hostiles are fatal on contact (now 3 hull points with 1.2 s i-frames); line 106 mission step still says "Reach the Ember Wastes at distance 5500" (Ember Wastes is now at 3200) | Director knowledge answers and the mission card were not re-synced when the tuning changed | PRODUCTION BUG (content drift, user-visible): the Flight Director will answer with wrong milestones, a pickup that no longer exists, and a wrong mission target. Suggested fix for backend-dev: rewrite those five strings against RUNNER_TUNING and STAGE_CATALOG. Matches hardening-backlog HB-004 (docs drift); occurrences should be incremented by the orchestrator |
+| 2 | `src/game/stream.ts` header contract (lines 3 to 6) still claims "the same seed plus the same scripted distance sequence always yields the same obstacle records", but the repair leg short-circuits its `nextRandom` draw when `r.hp >= HP_MAX`, so identical seed and distances with different hull state now diverge | Determinism contract not updated when the hp-gated repair roll was added | Advisory (documentation drift, also HB-004 shaped): either the header should list r.hp as part of the script, or the repair roll should be drawn unconditionally and gated after it. Tests deliberately control hp, so the suite is unaffected |
+| 3 | `applyHit` has no run-state gate: it decrements hp and starts i-frames from ready or crashed states, unlike applySlowmo and collectRepair which require flying | `applyHit` was written without the state check the other round-3 exports carry | Advisory only: EndlessRig calls it exclusively inside `if (runner.state === "flying")`, so it is unreachable today. The tests deliberately drive it while flying, so adding a gate later will not break the suite |
+| 4 | Round-2's reported production bug (shield absorb re-hit one frame later, EndlessRig.tsx) is FIXED in this phase's working tree: the absorb branch now calls `removeRecord(streamState, rec.id)` (EndlessRig.tsx line 239) | Fixed by the round-3 production pass | Resolved; noted so the round-2 finding can be closed. Not covered by the vitest surface (component code), so the fix rests on review evidence only |
+
+### Observed Cadence Numbers (long runs, seed 12345, dt 0.05, scratch probes)
+
+| Run | Ticks | Distance | Repairs | Repair min row gap | Repair min distance gap | Repairs per 3000-unit bucket | Slow-mo cells | Shields | Max live |
+|-----|-------|----------|---------|--------------------|-------------------------|-------------------------------|---------------|---------|----------|
+| Full hull (hp 3) | 15,000 | 44,741 | 0 | n/a | n/a | 0 in all 13 buckets | 42 | 24 | 18 |
+| Damaged hull (hp 2 via applyHit) | 15,000 | 44,744 | 21 | 10 | 370.66 | [3,2,2,1,0,0,0,2,0,1,3,3,1] plus 3 before distance 3000 | 44 | 22 | 20 |
+| Full hull (suite length) | 5,000 | 13,744 | 0 | n/a | n/a | n/a | 15 (buckets 2, 4, 2; min spacing 276.41) | 6 | 18 |
+| Full hull (pool/coin suite length) | 10,000 | 29,241 | 0 | n/a | n/a | n/a | 25 (buckets 2,4,2,2,3,3,1,1) | 14 | 18 |
+
+Notes on the numbers: repairs never appear on a full hull (rowsSinceRepair ends at 1249 with zero resets); on a damaged hull the cooldown floor of exactly 10 rows is hit, while per-bucket counts dip to 0 because the 0.25 placement chance plus XOR ordering (repair rolls last) does not guarantee one repair per 3000 units, so the suite asserts cadence floors and the cooldown identity instead of a per-bucket minimum. Counter identities measured: rowsSinceRepair 109, rowsSinceShield 17, rowsSinceSlowmo 15 at the end of the damaged run, each equal to captured rows since that kind's last placement.
+
+### Coverage Summary
+
+97 cases across 6 suites, 97 PASS, 0 FAIL (up from 90 with 7 round-3 drift failures; expected "40+ prior minus removed plus new" is exceeded). New coverage: slow-mo distance ratio, refill/countdown/gating clock semantics, hull points 3 -> 2 -> 1 -> dead with i-frame absorption and fresh-clock rules, collectRepair gating, round-3 tuning pins with removed-constant absence proofs, stream repair discipline in both hull states, three-way breather XOR, 7-kind isHostile, re-derived pool bound 35, and every stage boundary at 1200/3200/6000 including the determinism script and the farthest-galaxy clamp. Integrations: all prior suites (collision 7, score 7, run-stats 25, stages 21, stream 15, runner 22) re-run green together; no prior test was deleted, only re-pinned, and the phase integrates with the round-2 shield suite and the 5.7 stage/run-stats suites unchanged in count. Invariants exercised: 0.45x slow-mo distance ratio, hp/i-frame lifecycle with restart restore, repair gate 0 vs 21, activeCount + free.length = POOL_CAPACITY, live <= 35, one pickup per breather row, counter identities for all three breather cooldowns, stage determinism trail equality, dressed fraction 0.4240 in [0.25, 0.65]. One production content bug reported (director-data.ts) plus two advisories and one resolved prior finding; no production module was modified by this phase, and this docs/tests.md section is appended only.
+
+Post-review pin (2026-12-01): `src/game/runner.test.ts` grew 22 -> 23 cases with "lethal hit grants i-frames that freeze while crashed", pinning the accepted fresh 1.2 s i-frame grant on the killing blow, the frozen iFramesS across 50 crashed frames (stepRunner early return), and restart zeroing it; gates re-run green (`npx vitest run` exit 0, 98/98; `npx tsc --noEmit` exit 0).

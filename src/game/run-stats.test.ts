@@ -199,13 +199,13 @@ describe("sampling bounds", () => {
     expect(mustEnd(rs).hostileKindsSeen).toEqual([]);
   });
 
-  it("never records coin, boost or shield kinds, even inside the reach window", async () => {
+  it("never records coin, slowmo, shield or repair kinds, even inside the reach window", async () => {
     const { rs } = await freshRun();
     rs.beginRun();
     rs.sampleRun(
       0.1,
-      [obstacle("coin"), obstacle("boost"), obstacle("shield")],
-      3
+      [obstacle("coin"), obstacle("slowmo"), obstacle("shield"), obstacle("repair")],
+      4
     );
     expect(mustEnd(rs).hostileKindsSeen).toEqual([]);
   });
@@ -215,7 +215,7 @@ describe("sampling bounds", () => {
     rs.beginRun();
     const obstacles = [
       obstacle("coin"),
-      obstacle("boost"),
+      obstacle("slowmo"),
       obstacle("coin"),
       obstacle("satellite"),
       obstacle("debris"),

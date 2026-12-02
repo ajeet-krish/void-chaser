@@ -20,8 +20,9 @@ const KINDS = [
   "satellite",
   "debris",
   "coin",
-  "boost",
   "shield",
+  "slowmo",
+  "repair",
 ] as const;
 const KIND_COUNT = KINDS.length;
 const HOSTILE_COUNT = 3;
@@ -31,8 +32,6 @@ const MESH_COUNT = KIND_COUNT + HOSTILE_COUNT;
 const KIND_COUNTS = new Array<number>(KIND_COUNT).fill(0);
 const OUTLINE_SCALE = 1.07;
 const COIN_SPIN_RATE = 1.5;
-const BOOST_SPIN_RATE = 1.2;
-const BOOST_YAW_RATE = 1.6;
 const SHIELD_SPIN_RATE = 2.0;
 const SHIELD_ROLL_RATE = 1.0;
 
@@ -79,8 +78,9 @@ export default function ObstacleStream() {
   const satelliteRef = useRef<THREE.InstancedMesh>(null);
   const debrisRef = useRef<THREE.InstancedMesh>(null);
   const coinRef = useRef<THREE.InstancedMesh>(null);
-  const boostRef = useRef<THREE.InstancedMesh>(null);
   const shieldRef = useRef<THREE.InstancedMesh>(null);
+  const slowmoRef = useRef<THREE.InstancedMesh>(null);
+  const repairRef = useRef<THREE.InstancedMesh>(null);
   const outlineAsteroidRef = useRef<THREE.InstancedMesh>(null);
   const outlineSatelliteRef = useRef<THREE.InstancedMesh>(null);
   const outlineDebrisRef = useRef<THREE.InstancedMesh>(null);
@@ -95,8 +95,9 @@ export default function ObstacleStream() {
       satellite: new THREE.BoxGeometry(1.6, 0.7, 0.7),
       debris: new THREE.TetrahedronGeometry(1, 0),
       coin: new THREE.OctahedronGeometry(0.8, 0),
-      boost: new THREE.BoxGeometry(1.0, 1.0, 1.0),
       shield: new THREE.TorusGeometry(0.62, 0.17, 12, 32),
+      slowmo: new THREE.DodecahedronGeometry(0.85, 0),
+      repair: new THREE.SphereGeometry(0.8, 16, 12),
     }),
     []
   );
@@ -126,19 +127,26 @@ export default function ObstacleStream() {
         metalness: 0.5,
         roughness: 0.3,
       }),
-      boost: new THREE.MeshStandardMaterial({
-        color: "#4DFF88",
-        emissive: "#17B85A",
-        emissiveIntensity: 0.7,
-        metalness: 0.2,
-        roughness: 0.35,
-      }),
       shield: new THREE.MeshStandardMaterial({
         color: "#EAF6FF",
         emissive: "#6FD9FF",
         emissiveIntensity: 0.8,
         metalness: 0.4,
         roughness: 0.25,
+      }),
+      slowmo: new THREE.MeshStandardMaterial({
+        color: "#B06AFF",
+        emissive: "#6A2FCF",
+        emissiveIntensity: 0.7,
+        metalness: 0.3,
+        roughness: 0.35,
+      }),
+      repair: new THREE.MeshStandardMaterial({
+        color: "#6BFF8F",
+        emissive: "#17B84F",
+        emissiveIntensity: 0.7,
+        metalness: 0.1,
+        roughness: 0.4,
       }),
       outline: new THREE.MeshBasicMaterial({
         color: "#DCE8FF",
@@ -155,8 +163,9 @@ export default function ObstacleStream() {
     const satellite = satelliteRef.current;
     const debris = debrisRef.current;
     const coin = coinRef.current;
-    const boost = boostRef.current;
     const shield = shieldRef.current;
+    const slowmo = slowmoRef.current;
+    const repair = repairRef.current;
     const outlineAsteroid = outlineAsteroidRef.current;
     const outlineSatellite = outlineSatelliteRef.current;
     const outlineDebris = outlineDebrisRef.current;
@@ -165,8 +174,9 @@ export default function ObstacleStream() {
       !satellite ||
       !debris ||
       !coin ||
-      !boost ||
       !shield ||
+      !slowmo ||
+      !repair ||
       !outlineAsteroid ||
       !outlineSatellite ||
       !outlineDebris
@@ -179,8 +189,9 @@ export default function ObstacleStream() {
       satellite,
       debris,
       coin,
-      boost,
       shield,
+      slowmo,
+      repair,
       outlineAsteroid,
       outlineSatellite,
       outlineDebris
@@ -276,18 +287,16 @@ export default function ObstacleStream() {
           o.yaw,
           0
         );
-      } else if (o.kind === "boost") {
-        dummy.rotation.set(
-          elapsed * BOOST_SPIN_RATE,
-          o.yaw + elapsed * BOOST_YAW_RATE,
-          0
-        );
       } else if (o.kind === "shield") {
         dummy.rotation.set(
           elapsed * SHIELD_SPIN_RATE,
           o.yaw,
           elapsed * SHIELD_ROLL_RATE
         );
+      } else if (o.kind === "slowmo") {
+        dummy.rotation.set(elapsed * 1.0, o.yaw + elapsed * 0.8, 0);
+      } else if (o.kind === "repair") {
+        dummy.rotation.set(0, o.yaw + elapsed * 1.2, 0);
       } else {
         dummy.rotation.set(o.yaw * 0.3, o.yaw + o.spin * elapsed, o.yaw * 0.7);
       }
@@ -305,7 +314,7 @@ export default function ObstacleStream() {
       KIND_COUNTS[k] = slot + 1;
     }
 
-    // Counts and matrices refresh unconditionally: nine dirty flags per frame
+    // Counts and matrices refresh unconditionally: ten dirty flags per frame
     // is cheaper than bookkeeping, and this loop is a handful of stores.
     for (let k = 0; k < KIND_COUNT; k++) {
       const count = KIND_COUNTS[k];
@@ -343,13 +352,18 @@ export default function ObstacleStream() {
         frustumCulled={false}
       />
       <instancedMesh
-        ref={boostRef}
-        args={[geometries.boost, materials.boost, CAPACITY]}
+        ref={shieldRef}
+        args={[geometries.shield, materials.shield, CAPACITY]}
         frustumCulled={false}
       />
       <instancedMesh
-        ref={shieldRef}
-        args={[geometries.shield, materials.shield, CAPACITY]}
+        ref={slowmoRef}
+        args={[geometries.slowmo, materials.slowmo, CAPACITY]}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={repairRef}
+        args={[geometries.repair, materials.repair, CAPACITY]}
         frustumCulled={false}
       />
       <instancedMesh

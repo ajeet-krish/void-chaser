@@ -4,10 +4,13 @@
 // removeRecord/findById and isHostile classification. Playtest round 2
 // (SPEED_START 18, PICKUP_RADIUS 1.1, probabilistic 45% coin dressing and
 // breather-only shield rings) reworks the coin suite into a dressed-fraction
-// band and adds a shield-discipline suite. The stream is a module singleton,
-// so every test reseeds it first and drives it with fixed dt = 0.05 s steps
-// in the order the scene rig uses: stepRunner first (which grows distance),
-// then advanceStream.
+// band and adds a shield-discipline suite. Playtest round 3 replaces boosts
+// with slow motion (kind "slowmo", cooldown 8 rows, chance 0.35) and adds
+// the repair suite: the breather chain is slow-mo XOR shield XOR repair, and
+// repair cells only dress breathers while r.hp < HP_MAX. The stream is a
+// module singleton, so every test reseeds it first and drives it with fixed
+// dt = 0.05 s steps in the order the scene rig uses: stepRunner first
+// (which grows distance), then advanceStream.
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   STREAM_TUNING,
@@ -19,7 +22,7 @@ import {
   removeRecord,
   resetStream,
 } from "./stream";
-import { createRunner, stepRunner, RUNNER_TUNING } from "./runner";
+import { createRunner, stepRunner, applyHit, RUNNER_TUNING } from "./runner";
 import type { ObstacleRecord, Runner, SteerIntent, StreamState } from "./types";
 
 const DT = 0.05;
@@ -69,10 +72,11 @@ function streamScalars(): Record<string, number | boolean> {
     idCounter: s.idCounter,
     freeLength: s.free.length,
     previousRowBlockedTwo: s.previousRowBlockedTwo,
-    // Phase 5.3: boost cooldown counter must also restart at 0 on reset.
-    rowsSinceBoost: s.rowsSinceBoost,
-    // Playtest round 2: the shield cooldown counter mirrors the boost one.
+    // Playtest round 3: all three breather cooldown counters restart at 0
+    // on reset (rowsSinceBoost became rowsSinceSlowmo; rowsSinceRepair is new).
+    rowsSinceSlowmo: s.rowsSinceSlowmo,
     rowsSinceShield: s.rowsSinceShield,
+    rowsSinceRepair: s.rowsSinceRepair,
   };
 }
 
@@ -298,20 +302,22 @@ describe("stream pool bounds", () => {
     // - Rows are spaced at least GAP_MIN = 15 units (rowGapAt clamps), so at
     //   most floor(102 / 15) + 1 = 7 distinct row distances are live at once.
     //   Every coin maps to its dressed parent row (coins lead by 12/8/4 and
-    //   never outlive it), so parent rows stay inside the same window.
+    //   never outlive it: a coin is live only while its parent row, 12 units
+    //   ahead, still sits inside the same window), so parent rows stay inside
+    //   the window.
     // - A hostile row dresses with at most 2 hostile records plus COIN_COUNT
-    //   3 coins = 5 records (COIN_COUNT is private to stream.ts).
-    // - Boosts reset rowsSinceBoost and need BOOST_COOLDOWN_ROWS = 8 more
-    //   rows, i.e. >= 8 * 15 = 120 > 102 units apart, so at most one boost
-    //   is ever live in the window.
-    // bound = 7 rows * 5 records + 1 boost = 36. The old test hardcoded 16,
-    // a round margin above the pre-dressing 7 * 2 = 14 that coin dressing
-    // now exceeds (observed max live: 25 with seed 12345).
+    //   3 coins = 5 records (COIN_COUNT is private to stream.ts). A breather
+    //   row (playtest round 3: slow-mo XOR shield XOR repair) carries at most
+    //   1 pickup, which is <= 5 as well.
+    // bound = 7 rows * 5 records = 35. (Round 2 kept +1 slack for a live
+    // boost: 36. Breather pickups replace nothing on hostile rows, so the
+    // slack is unnecessary now; observed max live: 18 with seed 12345 over
+    // 10,000 ticks.)
     const windowUnits = STREAM_TUNING.HORIZON + STREAM_TUNING.DESPAWN_BEHIND; // 102
     const maxLiveRows = Math.floor(windowUnits / STREAM_TUNING.GAP_MIN) + 1; // 7
     const maxPerDressedRow = 2 + 3; // 2 hostile records + 3 coins
-    const DRESSED_BOUND = maxLiveRows * maxPerDressedRow + 1; // 36, +1 live boost
-    expect(DRESSED_BOUND).toBe(36);
+    const DRESSED_BOUND = maxLiveRows * maxPerDressedRow; // 35
+    expect(DRESSED_BOUND).toBe(35);
 
     let maxLive = 0;
     const capViolations: string[] = [];
@@ -410,9 +416,12 @@ describe("stream reset", () => {
  *  sits at 40; with seed 12345 the first dressed row is 100, so the observed
  *  minimum coin spawnDistance is 88. */
 const FIRST_DRESSED_ROW = STREAM_TUNING.FIRST_HAZARD_DISTANCE + 12; // 52
-/** Pickup radius for coin, boost and shield, mirrored from stream.ts
- *  PICKUP_RADIUS (playtest round 2: 1.4 -> 1.1). */
+/** Pickup radius for coin, shield, slow-mo and repair cells, mirrored from
+ *  stream.ts PICKUP_RADIUS (playtest round 2: 1.4 -> 1.1; unchanged in round 3). */
 const PICKUP_RADIUS = 1.1;
+/** Mirrors the private SLOWMO_COOLDOWN_ROWS = 8 in stream.ts (playtest
+ *  round 3: slow motion replaced the boost with the same cadence). */
+const SLOWMO_COOLDOWN_ROWS = 8;
 
 describe("stream coin dressing", () => {
   it("dresses a 45% fraction of eligible rows; dressed coins keep radius 1.1 and the free-column lead rule exactly", () => {
@@ -568,15 +577,15 @@ describe("stream coin dressing", () => {
   });
 });
 
-describe("stream boost discipline", () => {
-  it("boosts sit on breather rows at least 8 rows apart and appear once per 3000 units late", () => {
+describe("stream slow-mo discipline", () => {
+  it("slow-mo cells sit on breather rows at least 8 rows apart and appear once per 3000 units late", () => {
     resetStream(SCRIPT_SEED);
     const s = getStream();
     const r = createRunner();
 
     const hostileRows = new Set<number>();
-    const boostIds = new Set<number>();
-    const boostSpawns = new Set<number>();
+    const slowmoIds = new Set<number>();
+    const slowmoSpawns = new Set<number>();
     const fieldViolations: string[] = [];
 
     for (let i = 0; i < 5000; i++) {
@@ -584,19 +593,19 @@ describe("stream boost discipline", () => {
       for (const o of liveRecords(s)) {
         if (isHostile(o.kind)) {
           hostileRows.add(o.spawnDistance);
-        } else if (o.kind === "boost") {
-          if (!boostIds.has(o.id)) {
-            boostIds.add(o.id);
-            boostSpawns.add(o.spawnDistance);
+        } else if (o.kind === "slowmo") {
+          if (!slowmoIds.has(o.id)) {
+            slowmoIds.add(o.id);
+            slowmoSpawns.add(o.spawnDistance);
             if (o.x !== 0 || o.y !== 0) {
-              fieldViolations.push(`boost ${o.id} at (${o.x}, ${o.y}) != (0, 0)`);
+              fieldViolations.push(`slowmo ${o.id} at (${o.x}, ${o.y}) != (0, 0)`);
             }
             if (o.radius !== PICKUP_RADIUS) {
-              fieldViolations.push(`boost ${o.id} radius ${o.radius} != ${PICKUP_RADIUS}`);
+              fieldViolations.push(`slowmo ${o.id} radius ${o.radius} != ${PICKUP_RADIUS}`);
             }
-            if (o.spin !== 0) fieldViolations.push(`boost ${o.id} spin ${o.spin} != 0`);
+            if (o.spin !== 0) fieldViolations.push(`slowmo ${o.id} spin ${o.spin} != 0`);
             if (o.spawnDistance < STREAM_TUNING.FIRST_HAZARD_DISTANCE) {
-              fieldViolations.push(`boost ${o.id} spawnDistance ${o.spawnDistance} < 40`);
+              fieldViolations.push(`slowmo ${o.id} spawnDistance ${o.spawnDistance} < 40`);
             }
           }
         }
@@ -605,52 +614,54 @@ describe("stream boost discipline", () => {
 
     expect(fieldViolations).toEqual([]);
 
-    // Breather rule: a boost never shares its spawnDistance with a hostile
-    // record, so its row carries no hazard.
-    for (const b of boostSpawns) {
+    // Breather rule: a slow-mo cell never shares its spawnDistance with a
+    // hostile record, so its row carries no hazard.
+    for (const b of slowmoSpawns) {
       expect(
         hostileRows.has(b),
-        `boost row ${b} also carries a hostile record`,
+        `slow-mo row ${b} also carries a hostile record`,
       ).toBe(false);
     }
 
-    const boosts = [...boostSpawns].sort((a, b) => a - b);
-    expect(boosts.length, "boosts must actually appear").toBeGreaterThanOrEqual(10);
+    const slowmos = [...slowmoSpawns].sort((a, b) => a - b);
+    // Measured with seed 12345 over 5000 ticks (playtest round 3): 15 cells.
+    expect(slowmos.length, "slow-mo cells must actually appear").toBeGreaterThanOrEqual(10);
 
-    // Cooldown rule: rowsSinceBoost resets on placement and needs
-    // BOOST_COOLDOWN_ROWS = 8 more generated rows, each at least GAP_MIN
-    // apart, so consecutive boosts are >= 8 * GAP_MIN = 120 units apart.
-    const minRowSeparation = 8 * STREAM_TUNING.GAP_MIN; // 120
-    for (let i = 1; i < boosts.length; i++) {
-      const gap = boosts[i] - boosts[i - 1];
+    // Cooldown rule: rowsSinceSlowmo resets on placement and needs
+    // SLOWMO_COOLDOWN_ROWS = 8 more generated rows, each at least GAP_MIN
+    // apart, so consecutive slow-mo cells are >= 8 * GAP_MIN = 120 units
+    // apart (measured minimum gap: 276.4 units).
+    const minRowSeparation = SLOWMO_COOLDOWN_ROWS * STREAM_TUNING.GAP_MIN; // 120
+    for (let i = 1; i < slowmos.length; i++) {
+      const gap = slowmos[i] - slowmos[i - 1];
       expect(
         gap,
-        `boosts at ${boosts[i - 1]} and ${boosts[i]} are ${gap} apart (< ${minRowSeparation})`,
+        `slow-mo cells at ${slowmos[i - 1]} and ${slowmos[i]} are ${gap} apart (< ${minRowSeparation})`,
       ).toBeGreaterThanOrEqual(minRowSeparation);
     }
 
     // Steady supply: once the cooldown saturates (well before distance 3000),
     // every complete 3000-unit bucket late in the run holds at least one
-    // boost. With seed 12345 over 5000 ticks (playtest round 2 RNG stream)
-    // the buckets are 2, 4, 2.
+    // slow-mo cell. With seed 12345 over 5000 ticks the buckets are 2, 4, 2.
     const bucketSize = 3000;
     const lateBuckets: number[] = [];
     for (let k = 1; (k + 1) * bucketSize <= r.distance; k++) {
-      const count = boosts.filter((b) => b >= k * bucketSize && b < (k + 1) * bucketSize).length;
+      const count = slowmos.filter((b) => b >= k * bucketSize && b < (k + 1) * bucketSize).length;
       lateBuckets.push(count);
       expect(
         count,
-        `bucket ${k} [${k * bucketSize}, ${(k + 1) * bucketSize}) holds ${count} boosts`,
+        `bucket ${k} [${k * bucketSize}, ${(k + 1) * bucketSize}) holds ${count} slow-mo cells`,
       ).toBeGreaterThanOrEqual(1);
     }
     expect(lateBuckets.length, "run must span at least 3 complete late buckets").toBeGreaterThanOrEqual(3);
-    expect(r.distance).toBeGreaterThan(12000);
+    expect(r.distance).toBeGreaterThan(12000); // measured 13744 at 5000 ticks
   });
 });
 
-// Playtest round 2: shield rings. Shields dress breather rows only, need
+// Playtest round 2/3: shield rings. Shields dress breather rows only, need
 // SHIELD_COOLDOWN_ROWS = 12 generated rows since the previous shield, and are
-// XOR-gated with boosts so one breather row carries at most one pickup.
+// XOR-gated with the slow-mo cell before them and (playtest round 3) the
+// repair cell after them so one breather row carries at most one pickup.
 
 describe("stream shield discipline", () => {
   it("shields dress breather rows only, keep the 12-row cooldown, and never share a row with another pickup", () => {
@@ -661,10 +672,11 @@ describe("stream shield discipline", () => {
     const hostileRows = new Set<number>();
     const rowOrder: number[] = []; // generated row distances in order
     const shieldIds = new Set<number>();
-    const boostIds = new Set<number>();
+    const slowmoIds = new Set<number>();
+    const repairIds = new Set<number>();
     const pickupSeen = new Set<number>();
     const shieldSpawns: number[] = [];
-    const boostSpawns: number[] = [];
+    const slowmoSpawns: number[] = [];
     const pickupsByRow = new Map<number, string[]>();
     const fieldViolations: string[] = [];
 
@@ -676,8 +688,9 @@ describe("stream shield discipline", () => {
       // >= GAP_MIN = 15 exceeds one tick of travel), so `before` is the row
       // distance generated this tick. The first tick fills the horizon
       // atomically; its intermediate rows all sit before any pickup cooldown
-      // can expire (first possible shield row index 11), so captured-row
-      // indices are exact for every shield and boost below.
+      // can expire (first possible slow-mo row index 7, repair index 9,
+      // shield index 11), so captured-row indices are exact for every
+      // shield, slow-mo and repair below.
       if (s.nextRowDistance !== before) rowOrder.push(before);
       for (const o of liveRecords(s)) {
         if (isHostile(o.kind)) hostileRows.add(o.spawnDistance);
@@ -695,11 +708,14 @@ describe("stream shield discipline", () => {
             fieldViolations.push(`shield ${o.id} spawnDistance ${o.spawnDistance} < 40`);
           }
         }
-        if (o.kind === "boost" && !boostIds.has(o.id)) {
-          boostIds.add(o.id);
-          boostSpawns.push(o.spawnDistance);
+        if (o.kind === "slowmo" && !slowmoIds.has(o.id)) {
+          slowmoIds.add(o.id);
+          slowmoSpawns.push(o.spawnDistance);
         }
-        if (o.kind === "shield" || o.kind === "boost") {
+        if (o.kind === "repair" && !repairIds.has(o.id)) {
+          repairIds.add(o.id);
+        }
+        if (o.kind === "shield" || o.kind === "slowmo" || o.kind === "repair") {
           if (!pickupSeen.has(o.id)) {
             pickupSeen.add(o.id);
             const kinds = pickupsByRow.get(o.spawnDistance) ?? [];
@@ -711,11 +727,15 @@ describe("stream shield discipline", () => {
     }
 
     expect(fieldViolations).toEqual([]);
-    // Playtest round 2 tuning pins backing the cadence assertions below.
+    // Playtest round 2/3 tuning pins backing the cadence assertions below.
     expect(STREAM_TUNING.SHIELD_COOLDOWN_ROWS).toBe(12);
     expect(STREAM_TUNING.SHIELD_PLACEMENT_CHANCE).toBe(0.25);
     expect(shieldSpawns.length, "shield rings must actually appear").toBeGreaterThanOrEqual(10);
-    expect(boostSpawns.length, "the run must also place boosts").toBeGreaterThanOrEqual(10);
+    expect(slowmoSpawns.length, "the run must also place slow-mo cells").toBeGreaterThanOrEqual(10);
+    // Full-hull gate (playtest round 3): with hp == HP_MAX the repair leg of
+    // the chain can never fire. Measured 0 over these 15,000 ticks.
+    expect(repairIds.size, "a full hull must never dress a repair cell").toBe(0);
+    expect(r.hp).toBe(RUNNER_TUNING.HP_MAX);
     expect(r.distance).toBeGreaterThan(30000);
 
     // Breather rule: a shield row never carries a hostile record.
@@ -749,29 +769,195 @@ describe("stream shield discipline", () => {
       STREAM_TUNING.SHIELD_COOLDOWN_ROWS * STREAM_TUNING.GAP_MIN,
     );
 
-    // One pickup per breather row: the boost/shield XOR gate means no row
-    // ever carries two pickup records (a boost and a shield together would
-    // show up as a 2-entry group here).
+    // One pickup per breather row: the slow-mo/shield/repair XOR gate means
+    // no row ever carries two pickup records (a slow-mo and a shield
+    // together would show up as a 2-entry group here).
     const multiPickup = [...pickupsByRow.entries()].filter(([, kinds]) => kinds.length > 1);
-    expect(multiPickup, "at most one pickup (boost or shield) per breather row").toEqual([]);
+    expect(multiPickup, "at most one pickup (slow-mo, shield or repair) per breather row").toEqual([]);
     // And every pickup row is a breather by construction.
     for (const d of pickupsByRow.keys()) {
       expect(hostileRows.has(d), `pickup row ${d} carries a hostile record`).toBe(false);
     }
 
-    // Counter cadence: rowsSinceShield and rowsSinceBoost both increment
+    // Counter cadence: rowsSinceShield and rowsSinceSlowmo both increment
     // once per generated row and reset to 0 on their own placement, so each
     // equals the number of captured rows generated after the last placement
     // of that kind (both kinds appear, both last placements sit after the
     // atomic first fill).
     expect(shieldSpawns.length).toBeGreaterThanOrEqual(5);
-    expect(boostSpawns.length).toBeGreaterThanOrEqual(5);
+    expect(slowmoSpawns.length).toBeGreaterThanOrEqual(5);
     const lastShieldIdx = idxs[idxs.length - 1];
-    const boostIdx = boostSpawns.map((d) => rowIndex.get(d));
-    expect(boostIdx.every((v) => v !== undefined)).toBe(true);
-    const lastBoostIdx = boostIdx[boostIdx.length - 1] as number;
+    const slowmoIdx = slowmoSpawns.map((d) => rowIndex.get(d));
+    expect(slowmoIdx.every((v) => v !== undefined)).toBe(true);
+    const lastSlowmoIdx = slowmoIdx[slowmoIdx.length - 1] as number;
     expect(s.rowsSinceShield).toBe(rowOrder.length - 1 - lastShieldIdx);
-    expect(s.rowsSinceBoost).toBe(rowOrder.length - 1 - lastBoostIdx);
+    expect(s.rowsSinceSlowmo).toBe(rowOrder.length - 1 - lastSlowmoIdx);
+  });
+});
+
+// Playtest round 3: repair cells. They sit last in the breather chain
+// (slow-mo XOR shield XOR repair), need REPAIR_COOLDOWN_ROWS = 10 generated
+// rows since the previous repair, and the leg only fires while
+// r.hp < RUNNER_TUNING.HP_MAX. Two legs: a full hull must dress zero
+// repairs over a long run, a damaged hull must dress repairs on the cadence.
+
+describe("stream repair discipline", () => {
+  it("full hull (hp = HP_MAX): zero repairs over 15000 ticks while slow-mo and shields keep spawning", () => {
+    resetStream(SCRIPT_SEED);
+    const s = getStream();
+    const r = createRunner();
+    expect(r.hp).toBe(RUNNER_TUNING.HP_MAX);
+
+    const repairIds = new Set<number>();
+    const slowmoIds = new Set<number>();
+    const shieldIds = new Set<number>();
+    for (let i = 0; i < 15000; i++) {
+      tick(r, s);
+      for (const o of liveRecords(s)) {
+        if (o.kind === "repair") repairIds.add(o.id);
+        if (o.kind === "slowmo") slowmoIds.add(o.id);
+        if (o.kind === "shield") shieldIds.add(o.id);
+      }
+    }
+
+    // The gate: a full hull must never see a repair cell, while the rest of
+    // the breather chain keeps running (measured: 0 repairs, 42 slow-mo,
+    // 24 shields with seed 12345).
+    expect(repairIds.size, "a full hull must never dress a repair cell").toBe(0);
+    expect(slowmoIds.size, "slow-mo must keep spawning on a full hull").toBeGreaterThanOrEqual(10);
+    expect(shieldIds.size, "shields must keep spawning on a full hull").toBeGreaterThanOrEqual(10);
+    expect(r.hp).toBe(RUNNER_TUNING.HP_MAX);
+    expect(r.distance).toBeGreaterThan(40000); // measured 44741 at 15000 ticks
+    // The counter still ticks up every row: nothing reset it.
+    expect(s.rowsSinceRepair).toBeGreaterThan(100); // measured 1249
+  });
+
+  it("damaged hull (hp 2): repairs dress breathers with a >= 10-row cooldown, one pickup per row still holds", () => {
+    resetStream(SCRIPT_SEED);
+    const s = getStream();
+    const r = createRunner();
+    stepRunner(r, DT, IDLE);
+    expect(applyHit(r), "unshielded first hit drops the hull to 2").toBe("damaged");
+    expect(r.hp).toBe(2);
+
+    const rowOrder: number[] = [];
+    const hostileRows = new Set<number>();
+    const pickupSeen = new Set<number>();
+    const repairSpawns: number[] = [];
+    const slowmoSpawns: number[] = [];
+    const shieldSpawns: number[] = [];
+    const pickupsByRow = new Map<number, string[]>();
+    const fieldViolations: string[] = [];
+
+    for (let i = 0; i < 15000; i++) {
+      stepRunner(r, DT, IDLE);
+      const before = s.nextRowDistance;
+      advanceStream(s, r);
+      if (s.nextRowDistance !== before) rowOrder.push(before);
+      for (const o of liveRecords(s)) {
+        if (isHostile(o.kind)) hostileRows.add(o.spawnDistance);
+        if (o.kind === "repair" && !pickupSeen.has(o.id)) {
+          repairSpawns.push(o.spawnDistance);
+          if (o.radius !== PICKUP_RADIUS) {
+            fieldViolations.push(`repair ${o.id} radius ${o.radius} != ${PICKUP_RADIUS}`);
+          }
+          if (o.x !== 0 || o.y !== 0) {
+            fieldViolations.push(`repair ${o.id} at (${o.x}, ${o.y}) != (0, 0)`);
+          }
+          if (o.spin !== 0) fieldViolations.push(`repair ${o.id} spin ${o.spin} != 0`);
+        }
+        if (o.kind === "slowmo" && !pickupSeen.has(o.id)) {
+          slowmoSpawns.push(o.spawnDistance);
+        }
+        if (o.kind === "shield" && !pickupSeen.has(o.id)) {
+          shieldSpawns.push(o.spawnDistance);
+        }
+        if (o.kind === "repair" || o.kind === "slowmo" || o.kind === "shield") {
+          if (!pickupSeen.has(o.id)) {
+            pickupSeen.add(o.id);
+            const kinds = pickupsByRow.get(o.spawnDistance) ?? [];
+            kinds.push(o.kind);
+            pickupsByRow.set(o.spawnDistance, kinds);
+          }
+        }
+      }
+    }
+
+    expect(fieldViolations).toEqual([]);
+
+    // Playtest round 3 tuning pins behind the cadence assertions.
+    expect(STREAM_TUNING.REPAIR_COOLDOWN_ROWS).toBe(10);
+    expect(STREAM_TUNING.REPAIR_PLACEMENT_CHANCE).toBe(0.25);
+    expect(RUNNER_TUNING.HP_MAX).toBe(3);
+
+    // The damaged gate: repairs do appear (measured 21 over 15000 ticks),
+    // and the hull stays at the damaged value the test set (the stream never
+    // collects; EndlessRig calls collectRepair on overlap).
+    expect(repairSpawns.length, "a damaged hull must actually see repairs").toBeGreaterThanOrEqual(10);
+    expect(r.hp).toBe(2);
+    expect(r.distance).toBeGreaterThan(40000);
+
+    // Field contract: repairs are center pickups with the shared radius.
+    for (const d of repairSpawns) {
+      expect(d, "repairs only dress at or beyond the first hazard").toBeGreaterThanOrEqual(
+        STREAM_TUNING.FIRST_HAZARD_DISTANCE,
+      );
+    }
+
+    // Breather rule: a repair row never carries a hostile record.
+    for (const d of repairSpawns) {
+      expect(hostileRows.has(d), `repair row ${d} also carries a hostile record`).toBe(false);
+    }
+
+    // Cooldown rule: map each repair to its generated-row index. Placement
+    // requires rowsSinceRepair >= 10, so consecutive indices differ by >= 10
+    // captured rows and their distance gap spans >= 10 clamped gaps
+    // (measured: min row gap 10, min distance gap 370.7 units).
+    const rowIndex = new Map<number, number>();
+    rowOrder.forEach((d, i) => rowIndex.set(d, i));
+    const repairIdx = repairSpawns.map((d) => rowIndex.get(d));
+    expect(
+      repairIdx.every((v) => v !== undefined),
+      "every repair must sit on a captured generated row",
+    ).toBe(true);
+    const idxs = repairIdx as number[];
+    const rowGaps: number[] = [];
+    const distGaps: number[] = [];
+    for (let i = 1; i < idxs.length; i++) rowGaps.push(idxs[i] - idxs[i - 1]);
+    for (let i = 1; i < repairSpawns.length; i++) {
+      distGaps.push(repairSpawns[i] - repairSpawns[i - 1]);
+    }
+    expect(
+      Math.min(...rowGaps),
+      "repairs must never sit within REPAIR_COOLDOWN_ROWS of each other",
+    ).toBeGreaterThanOrEqual(STREAM_TUNING.REPAIR_COOLDOWN_ROWS);
+    expect(Math.min(...distGaps), "repair distance floor").toBeGreaterThanOrEqual(
+      STREAM_TUNING.REPAIR_COOLDOWN_ROWS * STREAM_TUNING.GAP_MIN,
+    );
+
+    // One pickup per breather row across the whole chain (slow-mo, shield
+    // and repair all XOR): no row ever carries two pickup records.
+    const multiPickup = [...pickupsByRow.entries()].filter(([, kinds]) => kinds.length > 1);
+    expect(multiPickup, "at most one pickup per breather row").toEqual([]);
+    for (const d of pickupsByRow.keys()) {
+      expect(hostileRows.has(d), `pickup row ${d} carries a hostile record`).toBe(false);
+    }
+
+    // Counter cadence: rowsSinceRepair increments once per generated row and
+    // resets only on a repair placement, so at the end it equals the number
+    // of captured rows after the last repair (measured: 109 at 15000 ticks).
+    // The other two legs keep running alongside, so their counters must
+    // satisfy the same identity (measured: 44 slow-mo, 22 shields).
+    expect(slowmoSpawns.length).toBeGreaterThanOrEqual(5);
+    expect(shieldSpawns.length).toBeGreaterThanOrEqual(5);
+    const lastRepairIdx = idxs[idxs.length - 1];
+    expect(s.rowsSinceRepair).toBe(rowOrder.length - 1 - lastRepairIdx);
+    const lastSlowmoIdx = rowIndex.get(slowmoSpawns[slowmoSpawns.length - 1]);
+    const lastShieldIdx = rowIndex.get(shieldSpawns[shieldSpawns.length - 1]);
+    expect(lastSlowmoIdx).toBeDefined();
+    expect(lastShieldIdx).toBeDefined();
+    expect(s.rowsSinceSlowmo).toBe(rowOrder.length - 1 - (lastSlowmoIdx as number));
+    expect(s.rowsSinceShield).toBe(rowOrder.length - 1 - (lastShieldIdx as number));
   });
 });
 
@@ -833,16 +1019,17 @@ describe("stream record removal", () => {
 });
 
 describe("stream hostile classification", () => {
-  it("isHostile is true for asteroid/satellite/debris and false for coin/boost/shield (all 6 kinds)", () => {
+  it("isHostile is true for asteroid/satellite/debris and false for coin/shield/slowmo/repair (all 7 kinds)", () => {
     const table: { kind: Parameters<typeof isHostile>[0]; hostile: boolean }[] = [
       { kind: "asteroid", hostile: true },
       { kind: "satellite", hostile: true },
       { kind: "debris", hostile: true },
       { kind: "coin", hostile: false },
-      { kind: "boost", hostile: false },
       { kind: "shield", hostile: false },
+      { kind: "slowmo", hostile: false },
+      { kind: "repair", hostile: false },
     ];
-    expect(table.length).toBe(6);
+    expect(table.length).toBe(7);
     for (const { kind, hostile } of table) {
       expect(isHostile(kind), `isHostile(${kind})`).toBe(hostile);
     }

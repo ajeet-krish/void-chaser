@@ -519,16 +519,16 @@ export default function StarfarerApp() {
                   <span className="sf-rules-swatch" aria-hidden="true">
                     <span
                       style={{
-                        width: 13,
-                        height: 13,
-                        background: "#4DFF88",
-                        border: "1px solid rgba(255, 255, 255, 0.35)",
-                        boxShadow: "0 0 6px rgba(77, 255, 136, 0.6)",
+                        width: 14,
+                        height: 14,
+                        borderRadius: "50%",
+                        background: "#9AA1AC",
                       }}
                     />
                   </span>
                   <span className="sf-rules-desc">
-                    Boost: 1.6x speed for 4 seconds.
+                    Rocks, satellites and debris: cost 1 hull point without a
+                    shield.
                   </span>
                 </li>
                 <li className="sf-rules-row">
@@ -545,8 +545,24 @@ export default function StarfarerApp() {
                     />
                   </span>
                   <span className="sf-rules-desc">
-                    Shield: absorbs your next crash. You always start with
-                    one.
+                    Shield: absorbs a hit with no damage. You always start
+                    with one.
+                  </span>
+                </li>
+                <li className="sf-rules-row">
+                  <span className="sf-rules-swatch" aria-hidden="true">
+                    <span
+                      style={{
+                        width: 13,
+                        height: 13,
+                        background: "#B06AFF",
+                        border: "1px solid rgba(255, 255, 255, 0.35)",
+                        boxShadow: "0 0 6px rgba(176, 110, 255, 0.6)",
+                      }}
+                    />
+                  </span>
+                  <span className="sf-rules-desc">
+                    Slow motion: forward speed at 0.45x for 3.5 seconds.
                   </span>
                 </li>
                 <li className="sf-rules-row">
@@ -556,12 +572,13 @@ export default function StarfarerApp() {
                         width: 14,
                         height: 14,
                         borderRadius: "50%",
-                        background: "#9AA1AC",
+                        background: "#6BFF8F",
+                        boxShadow: "0 0 6px rgba(107, 255, 143, 0.6)",
                       }}
                     />
                   </span>
                   <span className="sf-rules-desc">
-                    Rocks, satellites and debris: fatal without a shield.
+                    Repair: restores 1 hull point, only when you are damaged.
                   </span>
                 </li>
               </ul>

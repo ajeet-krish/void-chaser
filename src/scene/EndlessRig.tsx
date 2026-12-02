@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import ShipModel from "./Ship";
-import { mainRunner, stepRunner, restart, crash, collectCoin, collectShield, absorbHit, applyBoost, RUNNER_TUNING } from "../game/runner";
+import { mainRunner, stepRunner, restart, crash, collectCoin, collectShield, absorbHit, applyHit, applySlowmo, collectRepair, RUNNER_TUNING } from "../game/runner";
 import { getStream, advanceStream, resetStream, activeObstacles, isHostile, findById, removeRecord } from "../game/stream";
 import { sweepFrame } from "../game/collision";
 import { advanceStages, getStageState } from "../game/stages";
@@ -14,7 +14,6 @@ import type { Runner, RunState, SteerIntent } from "../game/types";
 
 const FOV_BASE = 64;
 const FOV_SPREAD = 16;
-const FOV_BOOST_KICK = 6;
 const FOV_CAP = 86;
 const FOV_FLOOR = 60;
 const DIVE_KICK_S = 1.5;
@@ -229,15 +228,26 @@ export default function EndlessRig() {
           const rec = findById(streamState, hit.obstacleId);
           if (rec !== null) {
             if (isHostile(rec.kind)) {
-              if (absorbHit(runner)) {
+              if (runner.iFramesS > 0) {
+                // Invulnerable: the obstacle scrapes past untouched.
+                traumaRef.current = 0.15;
+              } else if (absorbHit(runner)) {
                 // Shield absorbed the hit: small shake, no crash. The obstacle
                 // is destroyed so it cannot re-trigger next frame.
                 traumaRef.current = 0.6;
                 noteShieldAbsorb();
                 removeRecord(streamState, rec.id);
               } else {
-                crash(runner);
-                traumaRef.current = 1;
+                const outcome = applyHit(runner);
+                if (outcome === "dead") {
+                  crash(runner);
+                  traumaRef.current = 1;
+                  removeRecord(streamState, rec.id);
+                } else {
+                  // damaged
+                  traumaRef.current = 0.6;
+                  removeRecord(streamState, rec.id);
+                }
               }
             } else if (rec.kind === "coin") {
               collectCoin(runner);
@@ -245,9 +255,11 @@ export default function EndlessRig() {
             } else if (rec.kind === "shield") {
               collectShield(runner);
               removeRecord(streamState, rec.id);
-            } else {
-              applyBoost(runner);
+            } else if (rec.kind === "slowmo") {
+              applySlowmo(runner);
               removeRecord(streamState, rec.id);
+            } else if (rec.kind === "repair") {
+              if (collectRepair(runner)) removeRecord(streamState, rec.id);
             }
           }
         }
@@ -267,6 +279,10 @@ export default function EndlessRig() {
       shipEuler.set(pitch, 0, -runner.bank);
       shipQuat.setFromEuler(shipEuler);
       group.quaternion.copy(shipQuat);
+      group.visible =
+        runner.state !== "flying" ||
+        runner.iFramesS <= 0 ||
+        Math.floor(shakeTimeRef.current * 12) % 2 === 0;
     }
 
     camTarget.set(runner.lateralX, runner.lateralY, -LOOK_AHEAD);
@@ -277,8 +293,9 @@ export default function EndlessRig() {
     // Shake after lookAt: aim stays stable, only the camera body jitters in translation.
     shakeTimeRef.current += dt;
     traumaRef.current = Math.max(0, traumaRef.current - TRAUMA_DECAY * dt);
-    const effShakeSpeed = runner.boostRemainingS > 0 ? runner.speed * RUNNER_TUNING.BOOST_FACTOR : runner.speed;
-    const shakeS01 = clamp01(effShakeSpeed / RUNNER_TUNING.SPEED_MAX);
+    const effSpeed =
+      runner.speed * (runner.slowmoRemainingS > 0 ? RUNNER_TUNING.SLOWMO_FACTOR : 1);
+    const shakeS01 = clamp01(effSpeed / RUNNER_TUNING.SPEED_MAX);
     const shakeTrauma = Math.max(traumaRef.current, AMBIENT_SHAKE * shakeS01 * shakeS01);
     const shakeAmp = shakeTrauma * shakeTrauma * SHAKE_AMP;
     const shakeT = shakeTimeRef.current;
@@ -290,11 +307,8 @@ export default function EndlessRig() {
       (controls as unknown as { target: THREE.Vector3 }).target.copy(camTarget);
     }
 
-    const speed01 = clamp01(runner.speed / RUNNER_TUNING.SPEED_MAX);
-    let fov =
-      FOV_BASE +
-      FOV_SPREAD * speed01 +
-      (runner.boostRemainingS > 0 ? FOV_BOOST_KICK : 0);
+    const speed01 = clamp01(effSpeed / RUNNER_TUNING.SPEED_MAX);
+    let fov = FOV_BASE + FOV_SPREAD * speed01;
 
     const stageState = getStageState();
     const diveActive =

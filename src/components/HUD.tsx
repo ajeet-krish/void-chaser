@@ -31,6 +31,8 @@ const STYLES = `
   --hud-cyan: #59E0FF;
   --hud-gold: #FFD84D;
   --hud-alert: #FF5A47;
+  --hud-violet: #B06AFF;
+  --hud-amber: #FFB43C;
   --hud-white: #F2F6FF;
   --hud-line: rgba(138, 148, 166, 0.4);
   --hud-line-soft: rgba(138, 148, 166, 0.3);
@@ -72,15 +74,15 @@ const STYLES = `
   margin-top: 8px;
   background: var(--hud-line);
 }
-.hud-boost-slot {
+.hud-slowmo-slot {
   width: 220px;
   height: 2px;
   margin-top: 6px;
   overflow: hidden;
 }
-.hud-boost-fill {
+.hud-slowmo-fill {
   height: 100%;
-  background: var(--hud-cyan);
+  background: var(--hud-violet);
 }
 .hud-distance {
   margin-top: 6px;
@@ -199,6 +201,40 @@ const STYLES = `
   letter-spacing: 0.06em;
   color: var(--hud-cyan);
   font-variant-numeric: tabular-nums;
+}
+.hud-hull {
+  position: absolute;
+  left: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.hud-hull-label {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--hud-steel);
+}
+.hud-hull-pips {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hud-hull-pip {
+  width: 26px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--hud-line-faint);
+}
+.hud-hull-pip.is-filled {
+  background: var(--hud-cyan);
+}
+.hud-hull-pip.is-filled.is-critical {
+  background: var(--hud-amber);
 }
 .hud-title {
   position: absolute;
@@ -377,11 +413,12 @@ const STYLES = `
 @media (max-width: 720px) {
   .hud-score { top: 12px; }
   .hud-score-value { font-size: 30px; }
-  .hud-rule, .hud-boost-slot { width: 160px; }
+  .hud-rule, .hud-slowmo-slot { width: 160px; }
   .hud-coins, .hud-best { top: 12px; gap: 5px; }
   .hud-coins { left: 12px; }
   .hud-best { right: 12px; }
   .hud-ladder { right: 12px; top: auto; bottom: 14px; transform: none; }
+  .hud-hull { left: 12px; top: auto; bottom: 14px; transform: none; }
   .hud-pips { gap: 2px; }
   .hud-pip { width: 5px; height: 5px; }
   .hud-card { padding: 22px 16px; gap: 12px; }
@@ -411,6 +448,11 @@ function whole(value: number): number {
 function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.max(0, Math.min(1, value));
+}
+
+function clampHull(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(RUNNER_TUNING.HP_MAX, value));
 }
 
 function pipClass(index: number, filled: number): string {
@@ -465,9 +507,26 @@ function SpeedLadder({ speed }: { speed: number }) {
   );
 }
 
+function HullBar({ hp }: { hp: number }) {
+  const hull = clampHull(hp);
+  const critical = hull === 1;
+  return (
+    <div className="hud-hull" aria-label={`Hull ${hull} of ${RUNNER_TUNING.HP_MAX}`}>
+      <div className="hud-hull-label">HULL</div>
+      <div className="hud-hull-pips" aria-hidden="true">
+        {Array.from({ length: RUNNER_TUNING.HP_MAX }, (_, index) => {
+          const filled = index < hull;
+          const modifier = filled ? (critical ? " is-filled is-critical" : " is-filled") : "";
+          return <div key={index} className={`hud-hull-pip${modifier}`} />;
+        })}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Cockpit instrument strip for corridor mode: score, best, coins, speed ladder,
- * boost bar, title card and run summary, overlaid on the live scene.
+ * hull pips, slow-mo bar, title card and run summary, overlaid on the live scene.
  * Reads a plain snapshot of mainRunner() on a throttled rAF loop.
  */
 export default function HUD() {
@@ -516,7 +575,7 @@ export default function HUD() {
   };
 
   const distanceKm = groupThin(live.distance * RUNNER_TUNING.UNITS_PER_KM);
-  const boostWidth = clamp01(live.boostRemainingS / RUNNER_TUNING.BOOST_DURATION_S) * 100;
+  const slowmoWidth = clamp01(live.slowmoRemainingS / RUNNER_TUNING.SLOWMO_DURATION_S) * 100;
   const newBest = live.score > 0 && live.score >= live.bestScore;
   const stageIndex = getStageState().index;
 
@@ -528,9 +587,9 @@ export default function HUD() {
         <div className="hud-micro">SCORE</div>
         <div className={`hud-score-value ${chakra.className}`}>{groupThin(live.score)}</div>
         <div className="hud-rule" aria-hidden="true" />
-        <div className="hud-boost-slot" aria-hidden="true">
-          {live.boostRemainingS > 0 && (
-            <div className="hud-boost-fill" style={{ width: `${boostWidth}%` }} />
+        <div className="hud-slowmo-slot" aria-hidden="true">
+          {live.slowmoRemainingS > 0 && (
+            <div className="hud-slowmo-fill" style={{ width: `${slowmoWidth}%` }} />
           )}
         </div>
         <div className="hud-distance">{`${distanceKm} km`}</div>
@@ -543,6 +602,7 @@ export default function HUD() {
 
       <CoinRack coins={live.coins} shield={live.shield} />
       <SpeedLadder speed={live.speed} />
+      <HullBar hp={live.hp} />
 
       {banner !== null && (
         <div key={banner} className={`hud-stage-banner ${chakra.className}`} role="status">

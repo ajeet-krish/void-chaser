@@ -24,7 +24,7 @@ export const STAGE_CATALOG: readonly StageConfig[] = [
     id: "emerald-reach",
     name: "Emerald Reach",
     seed: 0xe3e9a1,
-    milestoneDistance: 2500,
+    milestoneDistance: 1200,
     composition: "ring",
     palette: {
       base: "#04100C",
@@ -38,7 +38,7 @@ export const STAGE_CATALOG: readonly StageConfig[] = [
     id: "ember-wastes",
     name: "Ember Wastes",
     seed: 0xe8be1,
-    milestoneDistance: 5500,
+    milestoneDistance: 3200,
     composition: "dustlane",
     palette: {
       base: "#120806",
@@ -52,7 +52,7 @@ export const STAGE_CATALOG: readonly StageConfig[] = [
     id: "ice-hollow",
     name: "Ice Hollow",
     seed: 0x1ce801,
-    milestoneDistance: 9000,
+    milestoneDistance: 6000,
     composition: "twin",
     palette: {
       base: "#050A12",

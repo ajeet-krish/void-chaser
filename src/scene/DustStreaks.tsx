@@ -11,18 +11,19 @@ import { getStageState, stageProgress, stageAccent } from "../game/stages";
 // it toward +Z. The effect is a field of white streak lines whose tail
 // stretches with speed because elongation stands in for motion blur: it grows
 // with the distance covered per frame, so idle drift reads as short dashes
-// and full boost reads as warp lines.
+// and top speed reads as warp lines.
 
 const STREAKS = 800;
-const RING_MIN = 4;
-const RING_MAX = 60;
+// Half-extent of the cleared disc at the view center: streaks spawn at least
+// this far out so the screen middle never flickers.
+const MIN_CORE_RADIUS = 5;
 const DEPTH = 300;
 const CORE_SLOPE = 0.105;
 const TAIL_BASE = 2;
 const TAIL_SPAN = 30;
 const RECYCLE_BEHIND = 4;
-const LINE_OPACITY_BASE = 0.10;
-const LINE_OPACITY_SPAN = 0.55;
+const LINE_OPACITY_BASE = 0.05;
+const LINE_OPACITY_SPAN = 0.28;
 const OPACITY_EPSILON = 0.001;
 const LINE_COLOR = "#F2F6FF";
 // Warp-dive burst: during the first 1.5s of a stage transition the streaks
@@ -38,7 +39,6 @@ const positionArray = new Float32Array(STREAKS * 12);
 const dustTargetColor = new THREE.Color();
 const dustNextColor = new THREE.Color();
 
-let frameBoost = false;
 let frameEffSpeed = 0;
 let frameSpeed01 = 0;
 let frameTail = 0;
@@ -73,12 +73,26 @@ function clamp01(value: number): number {
   return value;
 }
 
+// Rectangular slab instead of a golden-angle ring: x spans [-50, 50] and y
+// spans [-28, 28], so the field matches the screen's aspect and reads as depth
+// cues rather than a tunnel. A tiny cleared core keeps the view center steady.
 for (let i = 0; i < STREAKS; i += 1) {
-  const angle = i * 2.39996;
-  const radius = RING_MIN + (RING_MAX - RING_MIN) * frac(i * 0.6180339887);
-  streakX[i] = Math.cos(angle) * radius;
-  streakY[i] = Math.sin(angle) * radius;
-  streakZ[i] = -DEPTH * frac(i * 0.7548776662);
+  let x = (frac(i * 0.6180339887) - 0.5) * 100;
+  let y = (frac(i * 0.7548776662) - 0.5) * 56;
+  const r2 = x * x + y * y;
+  if (r2 < MIN_CORE_RADIUS * MIN_CORE_RADIUS) {
+    const r = Math.sqrt(r2);
+    if (r > 0) {
+      const push = MIN_CORE_RADIUS / r;
+      x *= push;
+      y *= push;
+    } else {
+      x = MIN_CORE_RADIUS;
+    }
+  }
+  streakX[i] = x;
+  streakY[i] = y;
+  streakZ[i] = -DEPTH * frac(i * 0.3247179572);
 }
 
 export default function DustStreaks() {
@@ -115,10 +129,9 @@ export default function DustStreaks() {
 
   useFrame((_state, delta) => {
     const runner = mainRunner();
-    frameBoost = runner.boostRemainingS > 0;
-    frameEffSpeed = frameBoost
-      ? runner.speed * RUNNER_TUNING.BOOST_FACTOR
-      : runner.speed;
+    frameEffSpeed =
+      runner.speed *
+      (runner.slowmoRemainingS > 0 ? RUNNER_TUNING.SLOWMO_FACTOR : 1);
     frameSpeed01 = clamp01(frameEffSpeed / RUNNER_TUNING.SPEED_MAX);
     frameDt = Number.isFinite(delta) && delta > 0 ? Math.min(delta, 0.1) : 0;
 
@@ -189,9 +202,9 @@ export default function DustStreaks() {
       loopRadius = Math.sqrt(loopX * loopX + loopY * loopY);
 
       // Keep an empty cone around the view axis so the screen center never flickers.
-      loopMin = Math.max(RING_MIN, -loopZA * CORE_SLOPE);
+      loopMin = Math.max(MIN_CORE_RADIUS, -loopZA * CORE_SLOPE);
       loopScaleA = loopRadius >= loopMin ? 1 : loopMin / loopRadius;
-      loopMin = Math.max(RING_MIN, -loopZB * CORE_SLOPE);
+      loopMin = Math.max(MIN_CORE_RADIUS, -loopZB * CORE_SLOPE);
       loopScaleB = loopRadius >= loopMin ? 1 : loopMin / loopRadius;
 
       loopOffset = loopIndex * 6;

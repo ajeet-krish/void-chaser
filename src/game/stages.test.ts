@@ -8,8 +8,8 @@
 //
 // Runner driving approach: tests use a real Runner from createRunner() and
 // set r.distance / r.runT fields directly instead of stepping with
-// stepRunner. Direct assignment keeps milestone crossings exact (2499 vs
-// 2500 must be distinguishable) and fast; stepRunner's speed ramp would need
+// stepRunner. Direct assignment keeps milestone crossings exact (1199 vs
+// 1200 must be distinguishable) and fast; stepRunner's speed ramp would need
 // hundreds of ticks to reach the first milestone and could never land on a
 // milestone boundary. r.runT is advanced alongside every advanceStages call
 // so the runT < lastRunT restart guard behaves as it does in production.
@@ -50,7 +50,7 @@ describe("stage catalog integrity", () => {
       "violet-drift", "emerald-reach", "ember-wastes", "ice-hollow",
     ]);
     expect(stages.STAGE_CATALOG.map((s) => s.milestoneDistance)).toEqual([
-      0, 2500, 5500, 9000,
+      0, 1200, 3200, 6000,
     ]);
     expect(stages.STAGE_TRANSITION_S).toBe(4);
   });
@@ -120,12 +120,12 @@ describe("stageIndexAt", () => {
   it("maps distances to milestone indices at and around every boundary", async () => {
     const { stages } = await freshGame();
     expect(stages.stageIndexAt(0)).toBe(0);
-    expect(stages.stageIndexAt(2499)).toBe(0);
-    expect(stages.stageIndexAt(2500)).toBe(1);
-    expect(stages.stageIndexAt(5499)).toBe(1);
-    expect(stages.stageIndexAt(5500)).toBe(2);
-    expect(stages.stageIndexAt(8999)).toBe(2);
-    expect(stages.stageIndexAt(9000)).toBe(3);
+    expect(stages.stageIndexAt(1199)).toBe(0);
+    expect(stages.stageIndexAt(1200)).toBe(1);
+    expect(stages.stageIndexAt(3199)).toBe(1);
+    expect(stages.stageIndexAt(3200)).toBe(2);
+    expect(stages.stageIndexAt(5999)).toBe(2);
+    expect(stages.stageIndexAt(6000)).toBe(3);
     expect(stages.stageIndexAt(999999)).toBe(3);
   });
 
@@ -148,7 +148,7 @@ describe("stageIndexAt", () => {
 // 3. advanceStages transitions
 // ---------------------------------------------------------------------------
 describe("advanceStages transitions", () => {
-  it("crossing 2500 from settled stage 0 sets index 1, prevIndex 0, transitionT 0", async () => {
+  it("crossing 1200 from settled stage 0 sets index 1, prevIndex 0, transitionT 0", async () => {
     const { stages, runner } = await freshGame();
     const r = runner.createRunner();
 
@@ -158,7 +158,7 @@ describe("advanceStages transitions", () => {
     });
     expect(stages.stageProgress()).toBe(0);
 
-    r.distance = 2500;
+    r.distance = 1200;
     r.runT = 1;
     stages.advanceStages(r, 0.05);
 
@@ -170,7 +170,7 @@ describe("advanceStages transitions", () => {
   it("settles after 4 s of dt (32 x 0.125): prevIndex === index === 1, clock at cap, progress 0", async () => {
     const { stages, runner } = await freshGame();
     const r = runner.createRunner();
-    r.distance = 2500;
+    r.distance = 1200;
     r.runT = 1;
     stages.advanceStages(r, 0.125);
 
@@ -195,7 +195,7 @@ describe("advanceStages transitions", () => {
   it("float boundary: 80 x 0.05 accumulates to 3.999999999999994 (not settled); the 81st tick settles", async () => {
     const { stages, runner } = await freshGame();
     const r = runner.createRunner();
-    r.distance = 2500;
+    r.distance = 1200;
     r.runT = 1;
     stages.advanceStages(r, 0.05);
 
@@ -226,8 +226,8 @@ describe("advanceStages transitions", () => {
     const { stages, runner } = await freshGame();
     const r = runner.createRunner();
 
-    // Reach settled stage 2.
-    r.distance = 5500;
+    // Reach settled stage 2 (stage 2 starts at 3200 in playtest round 3).
+    r.distance = 3200;
     r.runT = 1;
     stages.advanceStages(r, 0.125);
     for (let i = 0; i < 32; i++) {
@@ -238,7 +238,7 @@ describe("advanceStages transitions", () => {
 
     // Manually lower distance across every lower milestone; runT keeps
     // increasing so the restart guard stays quiet. Index must never regress.
-    for (const d of [5499, 2500, 100, 0]) {
+    for (const d of [3199, 1199, 100, 0]) {
       r.distance = d;
       r.runT += 0.125;
       stages.advanceStages(r, 0.125);
@@ -253,7 +253,7 @@ describe("advanceStages transitions", () => {
 
     // Also lower distance mid-crossfade: the in-flight transition keeps
     // ticking toward stage 3, index and prevIndex never go backward.
-    r.distance = 9000;
+    r.distance = 6000;
     r.runT += 0.125;
     stages.advanceStages(r, 0.125);
     expect({ ...stages.getStageState() }).toEqual({ index: 3, prevIndex: 2, transitionT: 0 });
@@ -285,7 +285,7 @@ describe("advanceStages restart reset", () => {
     const { stages, runner } = await freshGame();
     const r = runner.createRunner();
 
-    r.distance = 2500;
+    r.distance = 1200;
     r.runT = 1;
     stages.advanceStages(r, 0.125);
     r.runT += 0.125;
@@ -309,7 +309,7 @@ describe("advanceStages restart reset", () => {
     const { stages, runner } = await freshGame();
     const r = runner.createRunner();
 
-    r.distance = 9000;
+    r.distance = 6000;
     r.runT = 1;
     stages.advanceStages(r, 0.125);
     for (let i = 0; i < 32; i++) {
@@ -337,7 +337,7 @@ describe("stageProgress", () => {
     expect(stages.stageProgress()).toBe(0); // initial {0, 0, 4}
 
     const r = runner.createRunner();
-    r.distance = 2500;
+    r.distance = 1200;
     r.runT = 1;
     stages.advanceStages(r, 0.125);
     for (let i = 0; i < 32; i++) {
@@ -352,7 +352,7 @@ describe("stageProgress", () => {
   it("ramps strictly within (0, 1) mid-transition, increasing every tick", async () => {
     const { stages, runner } = await freshGame();
     const r = runner.createRunner();
-    r.distance = 2500;
+    r.distance = 1200;
     r.runT = 1;
     stages.advanceStages(r, 0.125);
     // At the exact transition start transitionT is 0, so the low clamp reads 0.
@@ -423,28 +423,28 @@ interface Checkpoint {
 function buildScript(): ScriptStep[] {
   const steps: ScriptStep[] = [];
   steps.push({ distance: 0, runT: 0, dt: 0.05 });
-  steps.push({ distance: 2499, runT: 1, dt: 0.05 });
-  steps.push({ distance: 2500, runT: 2, dt: 0.05 }); // cross -> stage 1
+  steps.push({ distance: 1199, runT: 1, dt: 0.05 });
+  steps.push({ distance: 1200, runT: 2, dt: 0.05 }); // cross -> stage 1
   let t = 2;
   for (let i = 0; i < 40; i++) {
     t += 0.05;
-    steps.push({ distance: 2500, runT: t, dt: 0.05 }); // 2 s, mid-crossfade
+    steps.push({ distance: 1200, runT: t, dt: 0.05 }); // 2 s, mid-crossfade
   }
   t += 1;
-  steps.push({ distance: 5500, runT: t, dt: 0.05 }); // re-cross -> stage 2
+  steps.push({ distance: 3200, runT: t, dt: 0.05 }); // re-cross -> stage 2
   for (let i = 0; i < 33; i++) {
     t += 0.125;
-    steps.push({ distance: 5500, runT: t, dt: 0.125 }); // settle stage 2
+    steps.push({ distance: 3200, runT: t, dt: 0.125 }); // settle stage 2
   }
   t += 1;
   steps.push({ distance: 100, runT: t, dt: 0.125 }); // forward-only dip
   steps.push({ distance: 0, runT: 0, dt: 0.05 }); // restart: runT drops
   steps.push({ distance: 0, runT: 0.05, dt: 0.05 });
-  steps.push({ distance: 9000, runT: 1, dt: 0.05 }); // multi-stage jump -> 3
+  steps.push({ distance: 6000, runT: 1, dt: 0.05 }); // multi-stage jump -> 3
   t = 1;
   for (let i = 0; i < 81; i++) {
     t += 0.05;
-    steps.push({ distance: 9000, runT: t, dt: 0.05 }); // 81-tick settle
+    steps.push({ distance: 6000, runT: t, dt: 0.05 }); // 81-tick settle
   }
   return steps;
 }
@@ -502,7 +502,7 @@ describe("advanceStages non-finite guards", () => {
     const { stages, runner } = await freshGame();
     const r = runner.createRunner();
 
-    r.distance = 2500;
+    r.distance = 1200;
     r.runT = 1;
     stages.advanceStages(r, 0.05); // cross -> {1, 0, 0}
     stages.advanceStages(r, 0.05); // tick -> {1, 0, 0.05}
@@ -531,7 +531,7 @@ describe("advanceStages non-finite guards", () => {
     const { stages, runner } = await freshGame();
     const r = runner.createRunner();
 
-    r.distance = 2500;
+    r.distance = 1200;
     r.runT = 1;
     stages.advanceStages(r, 0.05);
     stages.advanceStages(r, 0.05);
@@ -548,7 +548,7 @@ describe("advanceStages non-finite guards", () => {
     expect({ ...stages.getStageState() }, "Infinity distance").toEqual(before);
 
     // Restoring a finite distance resumes the same in-flight transition.
-    r.distance = 2500;
+    r.distance = 1200;
     r.runT += 0.05;
     stages.advanceStages(r, 0.05);
     const after = stages.getStageState();
@@ -575,7 +575,7 @@ describe("snapshot consumers", () => {
 
     // Walk forward through every milestone: mid-crossfade pair, then settled pair.
     let expectedIndex = 0;
-    for (const milestone of [2500, 5500, 9000]) {
+    for (const milestone of [1200, 3200, 6000]) {
       r.distance = milestone;
       r.runT += 1;
       stages.advanceStages(r, 0.125); // cross

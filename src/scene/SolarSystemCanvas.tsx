@@ -1,9 +1,9 @@
 "use client";
-import { useRef } from "react";
+import { useMemo } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, Stars } from "@react-three/drei";
-import { EffectComposer, Bloom, ToneMapping, Vignette } from "@react-three/postprocessing";
-import { ToneMappingMode, type VignetteEffect } from "postprocessing";
+import { EffectComposer, Bloom, ToneMapping } from "@react-three/postprocessing";
+import { ToneMappingMode, VignetteEffect } from "postprocessing";
 import { tickGame } from "../game/store";
 import { mainRunner, RUNNER_TUNING } from "../game/runner";
 import EndlessRig from "./EndlessRig";
@@ -25,24 +25,22 @@ function clamp01(value: number): number {
 }
 
 function SpeedVignette() {
-  const effectRef = useRef<VignetteEffect | null>(null);
+  const effect = useMemo(() => new VignetteEffect({ offset: 0.18, darkness: 0.3 }), []);
 
   useFrame(() => {
-    const effect = effectRef.current;
-    if (!effect) return;
     const runner = mainRunner();
     const effSpeed =
       runner.speed *
-      (runner.boostRemainingS > 0 ? RUNNER_TUNING.BOOST_FACTOR : 1);
+      (runner.slowmoRemainingS > 0 ? RUNNER_TUNING.SLOWMO_FACTOR : 1);
     const s01 = clamp01(effSpeed / RUNNER_TUNING.SPEED_MAX);
-    // Darkness tracks speed: subtle at cruise, heavy at cap and during boost.
+    // Darkness tracks speed: subtle at cruise, heavy at cap, lighter during slow motion.
     const darkness = 0.3 + 0.25 * s01;
     if (Math.abs(darkness - effect.darkness) > 0.005) {
       effect.darkness = darkness;
     }
   });
 
-  return <Vignette ref={effectRef} eskil={false} offset={0.18} darkness={0.30} />;
+  return <primitive object={effect} />;
 }
 
 export default function SolarSystemCanvas({

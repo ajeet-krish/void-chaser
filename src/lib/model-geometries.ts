@@ -5,12 +5,12 @@ import type { ModelKind } from "../game/types";
 
 export type { ModelKind };
 
+// boost-bolt.glb remains in public/models unreferenced (kept for possible future reuse).
 const MODEL_PATHS: Record<ModelKind, string> = {
   asteroid: "/models/asteroid-rock.glb",
   satellite: "/models/satellite-dish.glb",
   debris: "/models/debris-panel.glb",
   coin: "/models/coin-crystal.glb",
-  boost: "/models/boost-bolt.glb",
 };
 
 const DRACO_DECODER_PATH = "https://www.gstatic.com/draco/versioned/decoders/1.5.5/";

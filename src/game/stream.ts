@@ -2,8 +2,8 @@
 // Pure TypeScript: no React, no three.js, no DOM. Rows are generated ahead of
 // the ship from a fixed pool with a free list, so the per-frame path never
 // allocates. Every random draw flows through the stream's own mulberry32
-// state, so the same seed plus the same scripted distance sequence always
-// yields the same obstacle records.
+// state, so the same seed plus the same generation inputs yield the same
+// records: distance script and hull state, since repair rolls are skipped at full hull.
 
 import type { Runner, ObstacleRecord, ObstacleKind, StreamState } from "./types";
 import { RUNNER_TUNING } from "./runner";
@@ -30,6 +30,10 @@ export const STREAM_TUNING: {
   readonly SHIELD_COOLDOWN_ROWS: number;
   /** Chance per eligible breather row. */
   readonly SHIELD_PLACEMENT_CHANCE: number;
+  /** Rows between repair cells. */
+  readonly REPAIR_COOLDOWN_ROWS: number;
+  /** Chance per eligible damaged-run breather row. */
+  readonly REPAIR_PLACEMENT_CHANCE: number;
 } = {
   HORIZON: 90,
   DESPAWN_BEHIND: 12,
@@ -49,6 +53,8 @@ export const STREAM_TUNING: {
   COIN_DRESS_CHANCE: 0.45,
   SHIELD_COOLDOWN_ROWS: 12,
   SHIELD_PLACEMENT_CHANCE: 0.25,
+  REPAIR_COOLDOWN_ROWS: 10,
+  REPAIR_PLACEMENT_CHANCE: 0.25,
 };
 
 const KIND_POOL: readonly ObstacleKind[] = ["asteroid", "satellite", "debris"];
@@ -67,8 +73,8 @@ const PICKUP_RADIUS = 1.1;
 const COIN_LEAD_FIRST = 12;
 const COIN_LEAD_STEP = 4;
 const COIN_COUNT = 3;
-const BOOST_COOLDOWN_ROWS = 8;
-const BOOST_PLACEMENT_CHANCE = 0.35;
+const SLOWMO_COOLDOWN_ROWS = 8;
+const SLOWMO_PLACEMENT_CHANCE = 0.35;
 
 let streamSingleton: StreamState | null = null;
 
@@ -86,9 +92,10 @@ function nextRandom(s: StreamState): number {
  *  Inverts the analytic profile
  *  dist(t) = vmax*t - (vmax - v0)*tau*(1 - exp(-t/tau))
  *  with four Newton steps on the remaining time, seeded by the current
- *  speed. Boost is deliberately NOT predicted: windows tighten while
- *  boosting, and that is the risk of the powerup. Non-finite results fall
- *  back to the runner's current speed. */
+ *  speed. Slow-mo is deliberately NOT predicted: rows keep the unmodified
+ *  profile spacing, so a live powerup shifts the real reaction window away
+ *  from that prediction. Non-finite results fall back to the runner's
+ *  current speed. */
 function arrivalSpeedAt(r: Runner, targetP: number): number {
   const vmax = RUNNER_TUNING.SPEED_MAX;
   const v0 = RUNNER_TUNING.SPEED_START;
@@ -189,8 +196,9 @@ function generateRows(s: StreamState, r: Runner): void {
       break;
     }
     const rowDistance = s.nextRowDistance;
-    s.rowsSinceBoost += 1;
+    s.rowsSinceSlowmo += 1;
     s.rowsSinceShield += 1;
+    s.rowsSinceRepair += 1;
     const gap = rowGapAt(r, rowDistance);
     const isFirstHazardRow = rowDistance <= STREAM_TUNING.FIRST_HAZARD_DISTANCE;
     const breathRoll = nextRandom(s);
@@ -199,24 +207,37 @@ function generateRows(s: StreamState, r: Runner): void {
     s.nextRowDistance = rowDistance + gap;
     if (isBreather) {
       s.previousRowBlockedTwo = false;
-      let boostPlaced = false;
+      let pickupPlaced = false;
       if (
-        s.rowsSinceBoost >= BOOST_COOLDOWN_ROWS &&
-        nextRandom(s) < BOOST_PLACEMENT_CHANCE
+        s.rowsSinceSlowmo >= SLOWMO_COOLDOWN_ROWS &&
+        nextRandom(s) < SLOWMO_PLACEMENT_CHANCE
       ) {
-        boostPlaced = spawnPickupFromFreeList(s, r, rowDistance, "boost", 0, 0);
-        if (boostPlaced) {
-          s.rowsSinceBoost = 0;
+        pickupPlaced = spawnPickupFromFreeList(s, r, rowDistance, "slowmo", 0, 0);
+        if (pickupPlaced) {
+          s.rowsSinceSlowmo = 0;
         }
       }
       if (
-        !boostPlaced &&
+        !pickupPlaced &&
         s.rowsSinceShield >= STREAM_TUNING.SHIELD_COOLDOWN_ROWS &&
         nextRandom(s) < STREAM_TUNING.SHIELD_PLACEMENT_CHANCE
       ) {
         const placed = spawnPickupFromFreeList(s, r, rowDistance, "shield", 0, 0);
         if (placed) {
+          pickupPlaced = true;
           s.rowsSinceShield = 0;
+        }
+      }
+      if (
+        !pickupPlaced &&
+        s.rowsSinceRepair >= STREAM_TUNING.REPAIR_COOLDOWN_ROWS &&
+        r.hp < RUNNER_TUNING.HP_MAX &&
+        nextRandom(s) < STREAM_TUNING.REPAIR_PLACEMENT_CHANCE
+      ) {
+        const placed = spawnPickupFromFreeList(s, r, rowDistance, "repair", 0, 0);
+        if (placed) {
+          pickupPlaced = true;
+          s.rowsSinceRepair = 0;
         }
       }
       continue;
@@ -298,7 +319,8 @@ export function getStream(): StreamState {
       active: new Array<ObstacleRecord>(STREAM_TUNING.POOL_CAPACITY),
       free: pool.slice(),
       previousRowBlockedTwo: false,
-      rowsSinceBoost: 0,
+      rowsSinceSlowmo: 0,
+      rowsSinceRepair: 0,
       rowsSinceShield: 0,
     };
   }
@@ -308,8 +330,8 @@ export function getStream(): StreamState {
 /** Reseed and clear the stream: rngState becomes seed >>> 0 (default
  *  SHIP_SEED_DEFAULT), the horizon restarts at FIRST_HAZARD_DISTANCE, ids
  *  restart at 1, every pool record returns to the free list, the
- *  previous-row two-block flag clears, and rowsSinceBoost and
- *  rowsSinceShield restart at 0. */
+ *  previous-row two-block flag clears, and rowsSinceSlowmo,
+ *  rowsSinceRepair and rowsSinceShield restart at 0. */
 export function resetStream(seed?: number): void {
   const s = getStream();
   const useSeed = seed === undefined ? STREAM_TUNING.SHIP_SEED_DEFAULT : seed;
@@ -324,7 +346,8 @@ export function resetStream(seed?: number): void {
     s.free.push(s.pool[i]);
   }
   s.previousRowBlockedTwo = false;
-  s.rowsSinceBoost = 0;
+  s.rowsSinceSlowmo = 0;
+  s.rowsSinceRepair = 0;
   s.rowsSinceShield = 0;
 }
 
