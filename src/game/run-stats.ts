@@ -137,7 +137,7 @@ export function formatRunReport(stats: RunStats): string {
   return [
     "Void Chaser run report",
     `Distance: ${distance}`,
-    `Coins: ${coins}`,
+    `Crystals: ${coins}`,
     `Score: ${distance} + ${coinPoints} = ${score}`,
     `Galaxy reached: ${galaxyNameFor(stats.galaxyIndex)}`,
     `Time: ${safeNumber(stats.timeS).toFixed(1)} s`,

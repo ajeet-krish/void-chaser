@@ -39,11 +39,27 @@ const shipQuat = new THREE.Quaternion();
 // order argument is omitted, and the flight pitch/bank math relies on XYZ.
 const inspectEuler = new THREE.Euler(0, 0, 0, "YXZ");
 const launchFrom = new THREE.Quaternion();
+const launchFromPos = new THREE.Vector3();
+const shipTargetPos = new THREE.Vector3();
 const LAUNCH_S = 0.7;
+const HOME_NDC_X = 0.38;
+const HOME_Y = 1.15;
+const HOME_MOBILE_Y = 0.8;
+const READY_FWD_LEN = Math.hypot(-CAM_HEIGHT, -LOOK_AHEAD - CAM_BEHIND);
+const READY_FWD_Y = -CAM_HEIGHT / READY_FWD_LEN;
+const READY_FWD_Z = (-LOOK_AHEAD - CAM_BEHIND) / READY_FWD_LEN;
 let inspectYaw = 0;
 let inspectPitch = 0;
 let dragging = false;
 let launchT = LAUNCH_S;
+
+function homeOffsetX(homeY: number, width: number, height: number): number {
+  if (width <= 720 || height <= 0) return 0;
+  const aspect = width / height;
+  const depth = (homeY - CAM_HEIGHT) * READY_FWD_Y + -CAM_BEHIND * READY_FWD_Z;
+  const tanHalfFov = Math.tan(((FOV_BASE * Math.PI) / 180) / 2);
+  return HOME_NDC_X * depth * tanHalfFov * aspect;
+}
 const steerScratch: SteerIntent = { dx: 0, dy: 0 };
 const motionScratch = {
   shipX0: 0,
@@ -108,7 +124,8 @@ export default function EndlessRig() {
   const shakeTimeRef = useRef(0);
   const [engineOn, setEngineOn] = useState(false);
   const groupRef = useRef<THREE.Group>(null);
-  const { camera, controls, gl } = useThree();
+  const lightRigRef = useRef<THREE.Group>(null);
+  const { camera, controls, gl, size } = useThree();
 
   const getRunner = (): Runner => {
     return mainRunner();
@@ -237,6 +254,7 @@ export default function EndlessRig() {
         );
         inspectYaw = 0;
         inspectPitch = 0;
+        launchT = LAUNCH_S;
       }
       lastStateForResetRef.current = runner.state;
 
@@ -258,7 +276,10 @@ export default function EndlessRig() {
           beginRun();
           sampleAccum = 0;
           const launchGroup = groupRef.current;
-          if (launchGroup) launchFrom.copy(launchGroup.quaternion);
+          if (launchGroup) {
+            launchFrom.copy(launchGroup.quaternion);
+            launchFromPos.copy(launchGroup.position);
+          }
           launchT = 0;
         }
         if (runner.state === "crashed") {
@@ -343,8 +364,10 @@ export default function EndlessRig() {
 
     const group = groupRef.current;
     if (group) {
-      group.position.set(runner.lateralX, runner.lateralY, 0);
       if (runner.state === "ready") {
+        const homeY = size.width <= 720 ? HOME_MOBILE_Y : HOME_Y;
+        const homeX = homeOffsetX(homeY, size.width, size.height);
+        group.position.set(homeX, homeY, 0);
         inspectEuler.set(inspectPitch, inspectYaw, 0, "YXZ");
         shipQuat.setFromEuler(inspectEuler);
         group.quaternion.copy(shipQuat);
@@ -355,14 +378,18 @@ export default function EndlessRig() {
         );
         shipEuler.set(pitch, 0, -runner.bank);
         shipQuat.setFromEuler(shipEuler);
+        shipTargetPos.set(runner.lateralX, runner.lateralY, 0);
         if (runner.state === "flying" && launchT < LAUNCH_S) {
           launchT += dt;
           const t = 1 - Math.pow(1 - Math.min(launchT / LAUNCH_S, 1), 3);
           group.quaternion.slerpQuaternions(launchFrom, shipQuat, t);
+          group.position.lerpVectors(launchFromPos, shipTargetPos, t);
         } else {
           group.quaternion.copy(shipQuat);
+          group.position.copy(shipTargetPos);
         }
       }
+      lightRigRef.current?.position.copy(group.position);
       // Group-level gate hides the ship on crash only. The i-frame body blink
       // and red hit outline live in Ship.tsx.
       group.visible = runner.state !== "crashed";
@@ -423,8 +450,15 @@ export default function EndlessRig() {
   });
 
   return (
-    <group ref={groupRef} scale={1.0}>
-      <ShipModel active={engineOn} />
-    </group>
+    <>
+      <group ref={lightRigRef}>
+        <pointLight position={[2.5, 3.2, 4.5]} intensity={32} distance={18} decay={2} color="#ffffff" />
+        <pointLight position={[-3.2, 1.2, 3.0]} intensity={18} distance={16} decay={2} color="#8be9fd" />
+        <pointLight position={[0, -2.5, 2.5]} intensity={10} distance={14} decay={2} color="#bd93f9" />
+      </group>
+      <group ref={groupRef} scale={1.0}>
+        <ShipModel active={engineOn} />
+      </group>
+    </>
   );
 }

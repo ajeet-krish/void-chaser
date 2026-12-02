@@ -827,7 +827,7 @@ export default function VoidChaserApp() {
                       }}
                     />
                   </span>
-                  <span className="sf-rules-desc">Coin: worth 10 score.</span>
+                  <span className="sf-rules-desc">Crystal: worth 10 score.</span>
                 </li>
                 <li className="sf-rules-row">
                   <span className="sf-rules-swatch" aria-hidden="true">

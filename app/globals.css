@@ -15,7 +15,7 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--void); color: var(--ink); font-family: var(--font-mono); font-size: 12px; }
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: var(--void); color: var(--ink); font-family: var(--font-mono); font-size: 12px; }
 button { font: inherit; min-height: 44px; color: inherit; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 2px; }
 [hidden] { display: none !important; }
@@ -109,7 +109,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--neon-cyan);
 .sf-app {
   display: grid;
   grid-template-rows: 48px 1fr;
+  width: 100%;
   height: 100vh;
+  height: 100dvh;
   min-height: 0;
   background: #070b14;
   color: #f4f7ff;
@@ -186,13 +188,15 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--neon-cyan);
   grid-template-rows: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
-  padding: 10px;
-  gap: 8px;
+  padding: 0;
+  gap: 0;
   overflow: hidden;
 }
 
 .sf-viewport {
   position: relative;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
   background: #070b14;
   min-height: 0;

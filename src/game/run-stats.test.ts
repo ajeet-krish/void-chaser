@@ -394,7 +394,7 @@ describe("formatRunReport", () => {
     const { rs } = await freshRun();
     const out = rs.formatRunReport(stats({ distance: 3421, coins: 27 }));
     expect(out).toContain("Distance: 3421");
-    expect(out).toContain("Coins: 27");
+    expect(out).toContain("Crystals: 27");
     expect(out).toContain("Score: 3421 + 270 = 3691");
 
     // Fractional inputs floor before the math, keeping the line consistent.
@@ -473,7 +473,7 @@ describe("formatRunReport", () => {
     );
     expect(out).not.toContain("NaN");
     expect(out).toContain("Distance: 0");
-    expect(out).toContain("Coins: 0");
+    expect(out).toContain("Crystals: 0");
     expect(out).toContain("Score: 0 + 0 = 0");
     expect(out).toContain("Time: 0.0 s");
     expect(out).toContain("Top speed: 0");

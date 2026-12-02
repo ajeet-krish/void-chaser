@@ -248,7 +248,7 @@ const STYLES = `
 }
 .hud-title {
   position: absolute;
-  left: max(8vw, 84px);
+  left: clamp(24px, 6vw, 84px);
   top: 50%;
   transform: translateY(-50%);
   display: flex;
@@ -276,13 +276,15 @@ const STYLES = `
 }
 .hud-ship-picker {
   position: absolute;
-  right: max(8vw, 84px);
-  top: 60%;
+  left: 69%;
+  top: 63%;
+  transform: translateX(-50%);
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
   gap: 6px;
-  text-align: right;
+  text-align: center;
+  white-space: nowrap;
 }
 .hud-ship-row {
   display: flex;
@@ -296,6 +298,7 @@ const STYLES = `
   color: var(--hud-white);
 }
 .hud-layer .hud-ship-step {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -385,6 +388,7 @@ const STYLES = `
   text-align: right;
 }
 .hud-layer .hud-cta {
+  pointer-events: auto;
   min-height: 44px;
   padding: 0;
   background: transparent;
@@ -571,7 +575,7 @@ const STYLES = `
   .hud-ladder { right: 12px; top: auto; bottom: 14px; transform: none; }
   .hud-hull { left: 12px; top: auto; bottom: 14px; transform: none; }
   .hud-title { left: 8vw; }
-  .hud-ship-picker { right: 16px; top: auto; bottom: 76px; }
+  .hud-ship-picker { left: 50%; right: auto; top: auto; bottom: 76px; transform: translateX(-50%); }
   .hud-ship-picker .hud-micro { display: none; }
   .hud-controls { display: none; }
   .hud-pips { gap: 2px; }
@@ -632,7 +636,7 @@ function CoinRack({ coins, shield }: { coins: number; shield: boolean }) {
   const filled = count % PIP_COUNT;
   return (
     <div className="hud-coins">
-      <div className="hud-micro">COINS</div>
+      <div className="hud-micro">CRYSTALS</div>
       <div className="hud-coins-row">
         <div className="hud-pips" aria-hidden="true">
           {Array.from({ length: PIP_COUNT }, (_, index) => (
@@ -902,7 +906,7 @@ export default function HUD() {
               <span className="hud-stat-value">{`${distanceKm} km`}</span>
             </div>
             <div className="hud-stat">
-              <span className="hud-stat-label">COINS</span>
+              <span className="hud-stat-label">CRYSTALS</span>
               <span className="hud-stat-value">{whole(live.coins)}</span>
             </div>
             <div className="hud-stat">

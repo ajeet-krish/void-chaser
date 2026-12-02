@@ -37,8 +37,18 @@ export function ShipModel({
         ? child.material
         : [child.material];
       for (const material of materials) {
-        if ("roughness" in material) material.roughness = 0.45;
-        if ("metalness" in material) material.metalness = 0.35;
+        if ("roughness" in material) material.roughness = 0.38;
+        if ("metalness" in material) material.metalness = 0.1;
+        if (material instanceof THREE.MeshStandardMaterial) {
+          if (material.map) {
+            material.emissive.setHex(0xffffff);
+            material.emissiveMap = material.map;
+          } else {
+            material.emissive.copy(material.color);
+          }
+          material.emissiveIntensity = 0.22;
+          material.needsUpdate = true;
+        }
       }
     });
     // Center the GLB's bounding box at the origin so leftover root node

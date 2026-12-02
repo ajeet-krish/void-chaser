@@ -288,7 +288,7 @@ function buildHonesty(): unknown {
       "procedural debris clouds",
       "pre generated Flight Director answers",
       "The endless runner uses arcade kinematic forward flight; the Rust/WASM RK4 kernel is retained and verifiable through verify_kernel but is not integrated in the run loop.",
-      "Obstacle, coin and boost placement is seeded procedural generation with mulberry32, not a real population model.",
+      "Obstacle, crystal and boost placement is seeded procedural generation with mulberry32, not a real population model.",
       "Planets passed during a run are a decorative parade round-robinned from the body catalog; they are not ephemerides and never collide with the ship.",
       "Run distance uses the declared arcade conversion UNITS_PER_KM from src/game/runner.ts; corridor coordinates are scene units, not physical kilometers.",
       "Catalog satellites and debris remain available through get_system_catalog; their in-scene instanced fields were unlinked from the endless mode render loop.",

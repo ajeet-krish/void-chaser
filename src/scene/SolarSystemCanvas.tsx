@@ -62,8 +62,9 @@ export default function SolarSystemCanvas({
     >
       <color attach="background" args={["#05060f"]} />
       <SpaceBackdrop />
-      <ambientLight intensity={0.25} />
-      <directionalLight position={[200, 120, 160]} intensity={2} />
+      <ambientLight intensity={0.6} />
+      <hemisphereLight args={["#cce8ff", "#383058", 0.9]} />
+      <directionalLight position={[200, 120, 160]} intensity={2.2} />
       <Stars radius={400} depth={60} count={6000} factor={2} fade speed={0.2} />
       <Clock />
       <EndlessRig />
