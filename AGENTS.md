@@ -34,3 +34,4 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | 5.7 | Galaxy Atlas stages, GLB model pipeline, Santai Tier A run report | Complete |
 | 6 | 8-galaxy catalog to 20,000 km, backdrop 4096 + photo skies, pause WASD nav, dead-file cleanup, MCP inventory honesty | Complete |
 | 7 | Ship selection + drag inspect + smooth launch, soundtrack + volume control, astronaut parade, HORIZON 150, CSP fix, review fixes, store tests | Complete |
+| 8 | Push to GitHub and deploy Void Chaser to Santai codebase 843 | Complete |
