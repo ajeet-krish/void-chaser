@@ -612,29 +612,32 @@ const STYLES = `
   100% { opacity: 0; transform: translate(-50%, -10px) scale(0.98); }
 }
 .hud-ship-trait {
-  display: inline-flex;
+  display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 6px 12px;
-  background: rgba(7, 11, 20, 0.68);
-  border: 1px solid rgba(89, 224, 255, 0.24);
-  border-radius: 4px;
+  padding: 6px 10px;
+  background: rgba(5, 11, 24, 0.48);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid rgba(89, 224, 255, 0.22);
+  border-bottom: 1px solid rgba(89, 224, 255, 0.14);
 }
 .hud-ship-trait-name {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
   color: var(--hud-cyan);
 }
 .hud-ship-trait-desc {
-  font-size: 10px;
-  color: var(--hud-steel);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: #cfe0f5;
 }
 .hud-board-source {
   margin-left: 8px;
   padding: 1px 5px;
-  border: 1px solid rgba(89, 224, 255, 0.35);
+  border: 1px solid rgba(89, 224, 255, 0.28);
   border-radius: 2px;
   font-size: 9px;
   letter-spacing: 0.14em;
@@ -644,24 +647,27 @@ const STYLES = `
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 10px;
+  gap: 12px;
 }
 .hud-debrief-btn {
   pointer-events: auto;
   min-height: 36px;
-  padding: 0 14px;
-  background: rgba(7, 11, 20, 0.7);
-  border: 1px solid rgba(89, 224, 255, 0.4);
-  border-radius: 3px;
+  padding: 0 12px;
+  background: rgba(89, 224, 255, 0.07);
+  border: 1px solid rgba(89, 224, 255, 0.28);
+  border-radius: 2px;
   color: var(--hud-cyan);
   font-family: inherit;
-  font-size: 11px;
-  letter-spacing: 0.14em;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
 }
 .hud-debrief-btn:hover {
-  background: rgba(89, 224, 255, 0.14);
+  background: rgba(89, 224, 255, 0.16);
+  border-color: var(--hud-cyan);
 }
 @keyframes hud-flash-cycle {
   from { opacity: 1; }

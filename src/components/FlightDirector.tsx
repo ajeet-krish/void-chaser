@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useGame, gameEvents, logEvent } from "../game/store";
+import { useGame, logEvent } from "../game/store";
 import {
   BAKED_ANSWERS,
   DIRECTOR_META,
@@ -13,8 +13,23 @@ import {
   rotateBounties,
   subscribeBounties,
 } from "../game/bounties";
-import { lastRun } from "../game/run-stats";
+import { lastRun, formatRunReport } from "../game/run-stats";
 import { formatDebriefText, generateTacticalDebrief } from "../game/debrief";
+import { mainRunner } from "../game/runner";
+import { STAGE_CATALOG } from "../game/stages";
+import { scoreFor } from "../game/score";
+import { loadBoard } from "../game/leaderboard";
+import type { TacticalDebrief } from "../game/types";
+
+export type DirectorTab = "debrief" | "bounties" | "comms";
+
+interface FlightDirectorProps {
+  open: boolean;
+  activeTab: DirectorTab;
+  onTabChange: (tab: DirectorTab) => void;
+  onOpen: (tab?: DirectorTab) => void;
+  onClose: () => void;
+}
 
 type DirectorMessage = {
   id: number;
@@ -30,495 +45,587 @@ const SUGGESTIONS = [
 ];
 
 const STYLES = `
-.sf-director {
-  --sf-bg: rgba(7, 11, 20, 0.84);
-  --sf-panel: rgba(12, 18, 32, 0.72);
-  --sf-sunken: rgba(4, 7, 14, 0.88);
-  --sf-line: rgba(139, 233, 253, 0.2);
-  --sf-ink: #f2f6ff;
-  --sf-muted: #8a94a6;
-  --sf-cyan: #59e0ff;
-  --sf-green: #50fa7b;
-  --sf-purple: #b06aff;
-  --sf-orange: #ffb43c;
-  --sf-pink: #ff79c6;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
-  width: 100%;
-  min-width: 0;
-  max-height: 100%;
-  padding: 0.85rem;
-  background: var(--sf-bg);
-  backdrop-filter: blur(14px);
-  border: 1px solid var(--sf-line);
-  border-radius: 5px;
-  color: var(--sf-ink);
+.jf-root {
+  --jf-cyan: #59e0ff;
+  --jf-ice: #92d1e6;
+  --jf-amber: #ffb43c;
+  --jf-green: #50fa7b;
+  --jf-purple: #b06aff;
+  --jf-ink: #f2f6ff;
+  --jf-muted: #8a94a6;
+  --jf-glass: rgba(5, 11, 24, 0.56);
+  --jf-glass-deep: rgba(6, 12, 26, 0.84);
+  --jf-line: rgba(89, 224, 255, 0.28);
+  --jf-line-soft: rgba(89, 224, 255, 0.14);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  color: var(--jf-ink);
 }
-.sf-director *,
-.sf-director *::before,
-.sf-director *::after {
-  box-sizing: border-box;
+
+/* Ambient subtle JARVIS visor corner brackets */
+.jf-visor-corners {
+  position: fixed;
+  inset: 10px;
+  z-index: 4;
+  pointer-events: none;
 }
-.sf-director :focus-visible {
-  outline: 2px solid var(--sf-cyan);
-  outline-offset: 2px;
+.jf-corner {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-color: rgba(89, 224, 255, 0.24);
+  border-style: solid;
 }
-.sf-dir-head {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+.jf-corner.tl { top: 0; left: 0; border-width: 1px 0 0 1px; }
+.jf-corner.tr { top: 0; right: 0; border-width: 1px 1px 0 0; }
+.jf-corner.bl { bottom: 0; left: 0; border-width: 0 0 1px 1px; }
+.jf-corner.br { bottom: 0; right: 0; border-width: 0 1px 1px 0; }
+
+/* Always-on compact bottom-left holographic bounties and status visor */
+.jf-mini-hud {
+  position: fixed;
+  left: 20px;
+  bottom: 18px;
+  z-index: 6;
+  width: 242px;
+  padding: 10px 12px;
+  background: var(--jf-glass);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--jf-line-soft);
+  border-left: 2px solid var(--jf-cyan);
+  border-radius: 2px;
+  pointer-events: none;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), inset 0 0 18px rgba(89, 224, 255, 0.04);
 }
-.sf-dir-title-row {
+.jf-mini-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.6rem;
+  gap: 8px;
+  margin-bottom: 8px;
 }
-.sf-dir-title {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.24em;
-  color: var(--sf-ink);
-}
-.sf-dir-status {
+.jf-mini-brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 7px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--jf-cyan);
+}
+.jf-arc-spin {
+  width: 16px;
+  height: 16px;
+  animation: jf-rotate 9s linear infinite;
+}
+@keyframes jf-rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.jf-mini-btn {
+  pointer-events: auto;
+  padding: 3px 7px;
+  background: rgba(89, 224, 255, 0.08);
+  border: 1px solid var(--jf-line);
+  border-radius: 2px;
+  color: var(--jf-cyan);
+  font-family: inherit;
   font-size: 9px;
-  letter-spacing: 0.18em;
-  color: var(--sf-green);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
 }
-.sf-dir-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--sf-green);
-  box-shadow: 0 0 6px rgba(80, 250, 123, 0.8);
-  animation: sf-dir-blink 2.4s ease-in-out infinite;
+.jf-mini-btn:hover {
+  background: rgba(89, 224, 255, 0.2);
+  border-color: var(--jf-cyan);
 }
-@keyframes sf-dir-blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.45; }
+.jf-mini-btn.has-alert {
+  border-color: var(--jf-amber);
+  color: var(--jf-amber);
+  background: rgba(255, 180, 60, 0.12);
 }
-.sf-dir-provenance {
+.jf-mini-ticker {
+  margin: 0 0 8px;
+  padding: 4px 6px;
+  background: rgba(89, 224, 255, 0.06);
+  border-left: 2px solid var(--jf-ice);
+  font-size: 9.5px;
+  line-height: 1.35;
+  color: #cfefff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jf-mini-bounties {
+  display: grid;
+  gap: 6px;
+}
+.jf-mini-b {
+  display: grid;
+  gap: 3px;
+}
+.jf-mini-b-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 10px;
+}
+.jf-mini-b-name {
+  color: #dce7f7;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jf-mini-b.is-done .jf-mini-b-name {
+  color: var(--jf-green);
+}
+.jf-mini-b-val {
+  font-size: 9.5px;
+  color: var(--jf-muted);
+  font-variant-numeric: tabular-nums;
+}
+.jf-mini-b.is-done .jf-mini-b-val {
+  color: var(--jf-green);
+}
+.jf-mini-bar {
+  height: 2px;
+  background: rgba(138, 148, 166, 0.22);
+  overflow: hidden;
+}
+.jf-mini-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #1eb3e6, #59e0ff);
+  box-shadow: 0 0 8px rgba(89, 224, 255, 0.6);
+  transition: width 160ms ease;
+}
+.jf-mini-b.is-done .jf-mini-fill {
+  background: var(--jf-green);
+  box-shadow: 0 0 8px rgba(80, 250, 123, 0.6);
+}
+
+/* Floating JARVIS Holographic Overlay Panel (Bottom-Right, zero layout shift) */
+.jf-panel {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 9;
+  width: min(378px, calc(100vw - 36px));
+  max-height: min(72vh, 560px);
+  display: flex;
+  flex-direction: column;
+  background: var(--jf-glass-deep);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--jf-line);
+  border-radius: 4px;
+  box-shadow:
+    0 20px 60px rgba(0, 0, 0, 0.62),
+    0 0 24px rgba(89, 224, 255, 0.1),
+    inset 0 1px 0 rgba(89, 224, 255, 0.35);
+  overflow: hidden;
+  animation: jf-panel-in 180ms ease-out;
+}
+@keyframes jf-panel-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.jf-panel-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0.45rem 0.55rem;
-  background: rgba(139, 233, 253, 0.05);
-  border: 1px solid rgba(139, 233, 253, 0.25);
-  border-left: 3px solid var(--sf-cyan);
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--jf-line-soft);
+  background: linear-gradient(90deg, rgba(89, 224, 255, 0.1), transparent 70%);
 }
-.sf-dir-prov-text {
-  font-size: 9.5px;
-  letter-spacing: 0.16em;
-  color: var(--sf-cyan);
+.jf-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: var(--jf-cyan);
 }
-.sf-dir-live {
+.jf-panel-close {
+  width: 28px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 0 0.8rem;
-  border: 1px solid var(--sf-orange);
+  background: transparent;
+  border: 1px solid var(--jf-line-soft);
   border-radius: 2px;
-  color: var(--sf-orange);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-decoration: none;
-  transition: background 0.15s ease, color 0.15s ease;
+  color: var(--jf-muted);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
 }
-.sf-dir-live:hover {
-  background: rgba(255, 184, 108, 0.12);
+.jf-panel-close:hover {
+  border-color: var(--jf-cyan);
+  color: var(--jf-cyan);
 }
-.sf-dir-msgs {
+.jf-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-bottom: 1px solid var(--jf-line-soft);
+}
+.jf-tab {
+  padding: 8px 6px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--jf-muted);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.jf-tab[aria-selected="true"] {
+  color: var(--jf-cyan);
+  border-bottom-color: var(--jf-cyan);
+  background: rgba(89, 224, 255, 0.06);
+}
+.jf-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  flex: 1 1 auto;
-  min-height: 140px;
-  max-height: min(340px, 42vh);
-  overflow-y: auto;
-  padding: 0.55rem;
-  background: var(--sf-sunken);
-  border: 1px solid var(--sf-line);
-  scrollbar-width: thin;
-  scrollbar-color: #44475a transparent;
+  gap: 10px;
 }
-.sf-dir-msgs::-webkit-scrollbar {
-  width: 6px;
-}
-.sf-dir-msgs::-webkit-scrollbar-thumb {
-  background: #44475a;
-}
-.sf-dir-msgs::-webkit-scrollbar-track {
-  background: transparent;
-}
-.sf-dir-msg {
-  padding: 0.45rem 0.55rem;
-  border-left: 2px solid var(--sf-cyan);
-  background: rgba(139, 233, 253, 0.05);
-}
-.sf-dir-msg[data-role="player"] {
-  border-left-color: var(--sf-purple);
-  background: rgba(189, 147, 249, 0.07);
-}
-.sf-dir-msg-who {
-  display: block;
-  margin-bottom: 0.2rem;
-  font-size: 8.5px;
-  letter-spacing: 0.2em;
-  color: var(--sf-cyan);
-}
-.sf-dir-msg[data-role="player"] .sf-dir-msg-who {
-  color: var(--sf-purple);
-}
-.sf-dir-msg-text {
-  margin: 0;
-  font-size: 11.5px;
-  line-height: 1.55;
-  color: var(--sf-ink);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.sf-dir-block-h {
-  margin: 0 0 0.4rem;
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.2em;
-  color: var(--sf-purple);
-}
-.sf-dir-mission,
-.sf-dir-events {
-  padding: 0.55rem 0.6rem;
-  background: var(--sf-panel);
-  border: 1px solid var(--sf-line);
-  border-radius: 4px;
-}
-.sf-dir-bounty-head {
+
+/* Debrief Rank Ring + Spec Table */
+.jf-debrief-hero {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.45rem;
-}
-.sf-dir-bounty-rotate {
-  padding: 0.2rem 0.5rem;
-  background: transparent;
-  border: 1px solid var(--sf-line);
-  border-radius: 2px;
-  color: var(--sf-muted);
-  font-family: inherit;
-  font-size: 9px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-.sf-dir-bounty-rotate:hover {
-  border-color: var(--sf-cyan);
-  color: var(--sf-cyan);
-}
-.sf-dir-bounties {
-  display: grid;
-  gap: 0.55rem;
-}
-.sf-dir-bounty {
-  display: grid;
-  gap: 0.25rem;
-  padding: 0.45rem 0.5rem;
-  background: rgba(7, 11, 20, 0.55);
-  border: 1px solid rgba(138, 148, 166, 0.18);
+  gap: 12px;
+  padding: 10px;
+  background: rgba(89, 224, 255, 0.05);
+  border: 1px solid var(--jf-line-soft);
   border-radius: 3px;
 }
-.sf-dir-bounty.is-done {
-  border-color: rgba(80, 250, 123, 0.45);
-}
-.sf-dir-bounty-row {
+.jf-grade-ring {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  flex: 0 0 54px;
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
 }
-.sf-dir-bounty-title {
-  font-size: 11px;
+.jf-grade-letter {
+  font-size: 22px;
   font-weight: 700;
-  color: var(--sf-ink);
+  color: var(--jf-cyan);
+  text-shadow: 0 0 12px rgba(89, 224, 255, 0.65);
 }
-.sf-dir-bounty.is-done .sf-dir-bounty-title {
-  color: var(--sf-green);
-}
-.sf-dir-bounty-reward {
-  font-size: 9.5px;
-  font-weight: 700;
-  color: var(--sf-orange);
-  font-variant-numeric: tabular-nums;
-}
-.sf-dir-bounty-desc {
+.jf-grade-letter[data-grade="S"] { color: var(--jf-amber); text-shadow: 0 0 14px rgba(255, 180, 60, 0.7); }
+.jf-grade-letter[data-grade="A"] { color: var(--jf-green); text-shadow: 0 0 12px rgba(80, 250, 123, 0.6); }
+.jf-debrief-headline {
   margin: 0;
-  font-size: 10px;
-  color: var(--sf-muted);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--jf-ink);
 }
-.sf-dir-bounty-bar {
-  height: 3px;
-  background: rgba(138, 148, 166, 0.2);
+.jf-spec {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.jf-spec-cell {
+  padding: 6px 8px;
+  background: rgba(4, 8, 18, 0.7);
+  border: 1px solid rgba(138, 148, 166, 0.16);
   border-radius: 2px;
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
-.sf-dir-bounty-fill {
-  height: 100%;
-  background: var(--sf-cyan);
-  transition: width 160ms ease;
-}
-.sf-dir-bounty.is-done .sf-dir-bounty-fill {
-  background: var(--sf-green);
-}
-.sf-dir-bounty-count {
-  font-size: 9px;
-  color: var(--sf-muted);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-.sf-dir-ev-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 0.45rem;
-}
-.sf-dir-ev {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.5rem;
-  align-items: baseline;
-}
-.sf-dir-ev-kind {
-  font-size: 8px;
-  letter-spacing: 0.14em;
+.jf-spec-k {
+  font-size: 8.5px;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  padding: 0.15rem 0.35rem;
-  border: 1px solid currentColor;
-  color: var(--sf-cyan);
+  color: var(--jf-muted);
 }
-.sf-dir-ev[data-kind="discovery"] .sf-dir-ev-kind {
-  color: var(--sf-green);
+.jf-spec-v {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--jf-ink);
+  font-variant-numeric: tabular-nums;
 }
-.sf-dir-ev[data-kind="warp"] .sf-dir-ev-kind {
-  color: var(--sf-purple);
-}
-.sf-dir-ev[data-kind="scan"] .sf-dir-ev-kind {
-  color: var(--sf-cyan);
-}
-.sf-dir-ev[data-kind="mission"] .sf-dir-ev-kind {
-  color: var(--sf-orange);
-}
-.sf-dir-ev[data-kind="director"] .sf-dir-ev-kind {
-  color: var(--sf-pink);
-}
-.sf-dir-ev-body {
-  display: grid;
-  gap: 0.1rem;
-  min-width: 0;
-}
-.sf-dir-ev-label {
-  font-size: 11px;
-  color: var(--sf-ink);
-  overflow-wrap: anywhere;
-}
-.sf-dir-ev-detail {
-  font-size: 9.5px;
-  color: var(--sf-muted);
-  overflow-wrap: anywhere;
-}
-.sf-dir-empty {
+.jf-insights {
   margin: 0;
-  font-size: 10px;
+  padding-left: 16px;
+  display: grid;
+  gap: 5px;
+  font-size: 11px;
   line-height: 1.5;
-  color: var(--sf-muted);
+  color: #d6e4f7;
 }
-.sf-dir-sugs {
+.jf-next-box {
+  padding: 7px 9px;
+  background: rgba(255, 180, 60, 0.08);
+  border-left: 2px solid var(--jf-amber);
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: #ffe2b3;
+}
+.jf-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: 6px;
 }
-.sf-dir-sug {
-  flex: 1 1 auto;
-  min-width: 130px;
-  min-height: 44px;
-  padding: 0.35rem 0.6rem;
-  background: transparent;
-  border: 1px solid var(--sf-line);
+.jf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 10px;
+  background: rgba(89, 224, 255, 0.07);
+  border: 1px solid var(--jf-line);
   border-radius: 2px;
-  color: var(--sf-muted);
+  color: var(--jf-cyan);
   font-family: inherit;
-  font-size: 10.5px;
-  cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease;
-}
-.sf-dir-sug:hover {
-  border-color: var(--sf-cyan);
-  color: var(--sf-cyan);
-}
-.sf-dir-form {
-  display: grid;
-  gap: 0.35rem;
-}
-.sf-dir-form-label {
-  font-size: 9px;
-  letter-spacing: 0.18em;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--sf-muted);
+  text-decoration: none;
+  cursor: pointer;
 }
-.sf-dir-form-row {
+.jf-btn:hover {
+  background: rgba(89, 224, 255, 0.18);
+}
+
+/* Expanded Bounties Tab */
+.jf-bounty-card {
+  padding: 8px 10px;
+  background: rgba(4, 8, 18, 0.68);
+  border: 1px solid rgba(138, 148, 166, 0.18);
+  border-radius: 3px;
+  display: grid;
+  gap: 4px;
+}
+.jf-bounty-card.is-done {
+  border-color: rgba(80, 250, 123, 0.45);
+}
+.jf-bounty-top {
   display: flex;
-  gap: 0.4rem;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
 }
-.sf-dir-input {
+.jf-bounty-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--jf-ink);
+}
+.jf-bounty-card.is-done .jf-bounty-title { color: var(--jf-green); }
+.jf-bounty-reward {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--jf-amber);
+}
+.jf-bounty-desc {
+  margin: 0;
+  font-size: 10px;
+  color: var(--jf-muted);
+}
+
+/* Comms Q&A Tab */
+.jf-msgs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 8px;
+  background: rgba(3, 6, 14, 0.78);
+  border: 1px solid var(--jf-line-soft);
+  border-radius: 3px;
+}
+.jf-msg {
+  padding: 6px 8px;
+  border-left: 2px solid var(--jf-cyan);
+  background: rgba(89, 224, 255, 0.05);
+}
+.jf-msg[data-role="player"] {
+  border-left-color: var(--jf-purple);
+  background: rgba(176, 106, 255, 0.07);
+}
+.jf-msg-who {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 8.5px;
+  letter-spacing: 0.18em;
+  color: var(--jf-cyan);
+}
+.jf-msg[data-role="player"] .jf-msg-who { color: var(--jf-purple); }
+.jf-msg-text {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.jf-sugs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.jf-sug {
+  padding: 5px 8px;
+  background: transparent;
+  border: 1px solid var(--jf-line-soft);
+  border-radius: 2px;
+  color: var(--jf-muted);
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+.jf-sug:hover {
+  border-color: var(--jf-cyan);
+  color: var(--jf-cyan);
+}
+.jf-form {
+  display: flex;
+  gap: 6px;
+}
+.jf-input {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 44px;
-  padding: 0 0.7rem;
-  background: var(--sf-sunken);
-  border: 1px solid var(--sf-line);
+  min-height: 36px;
+  padding: 0 9px;
+  background: rgba(3, 6, 14, 0.85);
+  border: 1px solid var(--jf-line-soft);
   border-radius: 2px;
-  color: var(--sf-ink);
+  color: var(--jf-ink);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11px;
 }
-.sf-dir-input::placeholder {
-  color: #8a93b8;
-}
-.sf-dir-send {
-  min-height: 44px;
-  padding: 0 1.1rem;
-  background: transparent;
-  border: 1px solid var(--sf-purple);
+.jf-send {
+  min-height: 36px;
+  padding: 0 12px;
+  background: rgba(89, 224, 255, 0.12);
+  border: 1px solid var(--jf-cyan);
   border-radius: 2px;
-  color: var(--sf-purple);
+  color: var(--jf-cyan);
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.14em;
   cursor: pointer;
-  transition: background 0.15s ease;
 }
-.sf-dir-send:hover:not(:disabled) {
-  background: rgba(189, 147, 249, 0.14);
-}
-.sf-dir-send:disabled {
-  border-color: var(--sf-line);
-  color: #6272a4;
+.jf-send:disabled {
+  opacity: 0.4;
   cursor: not-allowed;
 }
-.sf-dir-foot {
-  display: grid;
-  gap: 0.25rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--sf-line);
-}
-.sf-dir-count {
+.jf-meta-foot {
   margin: 0;
   font-size: 9px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--sf-muted);
+  color: var(--jf-muted);
+  letter-spacing: 0.1em;
 }
-.sf-dir-note {
-  margin: 0;
-  font-size: 9.5px;
-  line-height: 1.5;
-  color: var(--sf-muted);
-}
-@media (max-width: 560px) {
-  .sf-dir-provenance {
-    flex-direction: column;
-    align-items: stretch;
+
+@media (max-width: 720px) {
+  .jf-mini-hud {
+    left: 12px;
+    bottom: 64px;
+    width: 196px;
+    padding: 7px 9px;
   }
-  .sf-dir-live {
-    width: 100%;
-  }
-  .sf-dir-title-row {
-    flex-wrap: wrap;
-  }
-  .sf-dir-form-row {
-    flex-direction: column;
-  }
-  .sf-dir-send {
-    width: 100%;
-  }
-  .sf-dir-ev {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  .jf-mini-ticker { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sf-dir-dot {
-    animation: none;
-  }
+  .jf-arc-spin, .jf-panel { animation: none; }
 }
 `;
 
-export default function FlightDirector() {
+export default function FlightDirector({
+  open,
+  activeTab,
+  onTabChange,
+  onOpen,
+  onClose,
+}: FlightDirectorProps) {
   const snapshot = useGame();
   const bounties = useSyncExternalStore(subscribeBounties, bountiesSnapshot, bountiesSnapshot);
   const lastDebriefAtRef = useRef<string | null>(null);
+  const [debrief, setDebrief] = useState<TacticalDebrief | null>(null);
+  const [hasUnreadDebrief, setHasUnreadDebrief] = useState(false);
+  const [reportCopied, setReportCopied] = useState(false);
+  const [ticker, setTicker] = useState("SYSTEMS NOMINAL // READY FOR LAUNCH");
   const [messages, setMessages] = useState<DirectorMessage[]>(() => [
     {
       id: 0,
       role: "director",
-      text: "Flight Director online. I track live bounties during flight and deliver a tactical debrief after every run. Ask about controls, combos, ship traits, or galaxies.",
+      text: "Flight Director visor online. Live bounties track automatically on your lower-left HUD. Ask about pickups, combos, ship traits, or galaxies.",
     },
   ]);
   const [input, setInput] = useState("");
 
   useEffect(() => {
-    const checkDebrief = () => {
-      const stats = lastRun();
-      if (!stats || stats.endedAt === lastDebriefAtRef.current) {
-        return;
+    const syncTelemetry = () => {
+      const r = mainRunner();
+      if (r.state === "flying") {
+        if (r.comboMultiplier >= 2) {
+          setTicker(`COMBO x${r.comboMultiplier} ACTIVE // CHAIN CRYSTALS`);
+        } else if (r.slowmoRemainingS > 0) {
+          setTicker("TIME DILATION ACTIVE // 0.45X SPEED");
+        } else if (!r.shield && r.hp === 1) {
+          setTicker("HULL CRITICAL // SEEK GREEN REPAIR CELL");
+        } else if (r.nearMissCount > 0) {
+          setTicker(`GRAZE TELEMETRY // ${r.nearMissCount} NEAR MISSES`);
+        } else {
+          setTicker("FLIGHT ACTIVE // TRACKING LIVE BOUNTIES");
+        }
+      } else if (r.state === "crashed") {
+        setTicker("RUN COMPLETE // TACTICAL DEBRIEF READY");
+      } else {
+        setTicker("SYSTEMS NOMINAL // READY FOR LAUNCH");
       }
-      lastDebriefAtRef.current = stats.endedAt;
-      const debrief = generateTacticalDebrief(stats);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: prev.length,
-          role: "director",
-          text: formatDebriefText(debrief),
-        },
-      ]);
+
+      const stats = lastRun();
+      if (stats && stats.endedAt !== lastDebriefAtRef.current) {
+        lastDebriefAtRef.current = stats.endedAt;
+        const nextDebrief = generateTacticalDebrief(stats);
+        setDebrief(nextDebrief);
+        setHasUnreadDebrief(true);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: prev.length,
+            role: "director",
+            text: formatDebriefText(nextDebrief),
+          },
+        ]);
+      }
     };
-    checkDebrief();
-    const timer = setInterval(checkDebrief, 300);
+    syncTelemetry();
+    const timer = setInterval(syncTelemetry, 250);
     return () => clearInterval(timer);
   }, []);
 
-  const triggerManualDebrief = () => {
-    const stats = lastRun();
-    if (!stats) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: prev.length,
-          role: "director",
-          text: "No completed run recorded yet. Launch a flight and crash or finish to generate a tactical debrief.",
-        },
-      ]);
-      return;
+  useEffect(() => {
+    if (open && activeTab === "debrief") {
+      setHasUnreadDebrief(false);
     }
-    const debrief = generateTacticalDebrief(stats);
-    setMessages((prev) => [
-      ...prev,
-      { id: prev.length, role: "player", text: "Debrief my last run" },
-      { id: prev.length + 1, role: "director", text: formatDebriefText(debrief) },
-    ]);
-  };
+  }, [open, activeTab]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
 
   const ask = (raw: string) => {
     const question = raw.trim();
@@ -536,160 +643,311 @@ export default function FlightDirector() {
     setInput("");
   };
 
-  const recent = [...gameEvents].slice(-6).reverse();
+  const stats = lastRun();
+
+  const copyReport = async () => {
+    if (!stats) return;
+    try {
+      await navigator.clipboard.writeText(formatRunReport(stats));
+      setReportCopied(true);
+      setTimeout(() => setReportCopied(false), 1500);
+    } catch {
+      setReportCopied(false);
+    }
+  };
+
+  const submitToHub = async () => {
+    if (!stats) return;
+    const name = loadBoard()[0]?.name ?? "PILOT";
+    const score = scoreFor(stats.distance, stats.coins, stats.bonusScore ?? 0);
+    try {
+      await navigator.clipboard.writeText(`${name} ${score}`);
+    } catch {
+      // Clipboard optional.
+    }
+    window.open(DIRECTOR_META.agentUrl, "_blank", "noopener,noreferrer");
+  };
 
   return (
-    <section className="sf-director" aria-labelledby="sf-dir-title">
+    <div className="jf-root">
       <style>{STYLES}</style>
 
-      <header className="sf-dir-head">
-        <div className="sf-dir-title-row">
-          <h2 className="sf-dir-title" id="sf-dir-title">
-            FLIGHT DIRECTOR
-          </h2>
-          <span className="sf-dir-status">
-            <span className="sf-dir-dot" aria-hidden="true" />
-            LIVE TELEMETRY
-          </span>
-        </div>
-        <div className="sf-dir-provenance">
-          <span className="sf-dir-prov-text">
-            {`SANTAI AGENT ${DIRECTOR_META.agentId} / KB ${DIRECTOR_META.kbId}`}
-          </span>
-          <a
-            className="sf-dir-live"
-            href={DIRECTOR_META.agentUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            ASK LIVE ON SANTAI
-          </a>
-        </div>
-      </header>
-
-      <div
-        className="sf-dir-msgs"
-        role="log"
-        aria-live="polite"
-        aria-label="Flight Director transcript"
-        ref={(el) => {
-          if (el) el.scrollTop = el.scrollHeight;
-        }}
-      >
-        {messages.map((m) => (
-          <article key={m.id} className="sf-dir-msg" data-role={m.role}>
-            <span className="sf-dir-msg-who">{m.role === "director" ? "DIRECTOR" : "YOU"}</span>
-            <p className="sf-dir-msg-text">{m.text}</p>
-          </article>
-        ))}
+      {/* Subtle JARVIS Cockpit Corner Reticles */}
+      <div className="jf-visor-corners" aria-hidden="true">
+        <span className="jf-corner tl" />
+        <span className="jf-corner tr" />
+        <span className="jf-corner bl" />
+        <span className="jf-corner br" />
       </div>
 
-      <section className="sf-dir-mission" aria-labelledby="sf-dir-mission-h">
-        <div className="sf-dir-bounty-head">
-          <h3 className="sf-dir-block-h" id="sf-dir-mission-h" style={{ margin: 0 }}>
-            LIVE BOUNTIES
-          </h3>
-          <div style={{ display: "flex", gap: "0.35rem" }}>
-            <button type="button" className="sf-dir-bounty-rotate" onClick={triggerManualDebrief}>
-              Debrief
-            </button>
-            <button type="button" className="sf-dir-bounty-rotate" onClick={rotateBounties}>
-              Rotate
-            </button>
-          </div>
+      {/* Always-on compact holographic HUD overlay (bottom-left) */}
+      <aside className="jf-mini-hud" aria-label="Live Bounties HUD">
+        <div className="jf-mini-head">
+          <span className="jf-mini-brand">
+            <svg className="jf-arc-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="9.5" stroke="#59e0ff" strokeWidth="1.2" strokeDasharray="8 5" />
+              <circle cx="12" cy="12" r="5" stroke="#92d1e6" strokeWidth="1.1" strokeDasharray="4 4" />
+              <circle cx="12" cy="12" r="1.8" fill="#59e0ff" />
+            </svg>
+            DIRECTOR HUD
+          </span>
+          <button
+            type="button"
+            className={`jf-mini-btn${hasUnreadDebrief ? " has-alert" : ""}`}
+            onClick={() => onOpen(hasUnreadDebrief ? "debrief" : "comms")}
+          >
+            {hasUnreadDebrief ? "DEBRIEF" : open ? "OPEN" : "COMMS"}
+          </button>
         </div>
-        <div className="sf-dir-bounties">
+
+        <p className="jf-mini-ticker">{ticker}</p>
+
+        <div className="jf-mini-bounties">
           {bounties.map((b) => {
             const pct = b.target > 0 ? Math.min(100, Math.round((b.current / b.target) * 100)) : 0;
             return (
-              <div key={b.id} className={`sf-dir-bounty${b.completed ? " is-done" : ""}`}>
-                <div className="sf-dir-bounty-row">
-                  <span className="sf-dir-bounty-title">
-                    {b.completed ? `✓ ${b.title}` : b.title}
+              <div key={b.id} className={`jf-mini-b${b.completed ? " is-done" : ""}`}>
+                <div className="jf-mini-b-row">
+                  <span className="jf-mini-b-name">{b.completed ? `✓ ${b.title}` : b.title}</span>
+                  <span className="jf-mini-b-val">
+                    {b.completed ? `+${b.reward}` : `${b.current}/${b.target}`}
                   </span>
-                  <span className="sf-dir-bounty-reward">{`+${b.reward}`}</span>
                 </div>
-                <p className="sf-dir-bounty-desc">{b.description}</p>
-                <div className="sf-dir-bounty-bar" aria-hidden="true">
-                  <div className="sf-dir-bounty-fill" style={{ width: `${pct}%` }} />
+                <div className="jf-mini-bar" aria-hidden="true">
+                  <div className="jf-mini-fill" style={{ width: `${pct}%` }} />
                 </div>
-                <span className="sf-dir-bounty-count">
-                  {b.completed ? "COMPLETED" : `${b.current} / ${b.target}`}
-                </span>
               </div>
             );
           })}
         </div>
-      </section>
+      </aside>
 
-      <section className="sf-dir-events" aria-labelledby="sf-dir-events-h">
-        <h3 className="sf-dir-block-h" id="sf-dir-events-h">
-          DISCOVERY LOG
-        </h3>
-        {recent.length === 0 ? (
-          <p className="sf-dir-empty">
-            No entries yet. Ask about the run, the pickups, or the physics to fill this log.
-          </p>
-        ) : (
-          <ul className="sf-dir-ev-list">
-            {recent.map((ev) => (
-              <li key={ev.id} className="sf-dir-ev" data-kind={ev.kind}>
-                <span className="sf-dir-ev-kind">{ev.kind}</span>
-                <span className="sf-dir-ev-body">
-                  <span className="sf-dir-ev-label">{ev.label}</span>
-                  <span className="sf-dir-ev-detail">{ev.detail}</span>
-                </span>
-              </li>
+      {/* Floating holographic overlay panel (zero canvas resize) */}
+      {open && (
+        <section className="jf-panel" role="dialog" aria-label="Flight Director Overlay">
+          <header className="jf-panel-head">
+            <h2 className="jf-panel-title">
+              <span>FLIGHT DIRECTOR</span>
+            </h2>
+            <button
+              type="button"
+              className="jf-panel-close"
+              aria-label="Close Flight Director"
+              onClick={onClose}
+            >
+              ×
+            </button>
+          </header>
+
+          <nav className="jf-tabs" role="tablist" aria-label="Flight Director sections">
+            {(
+              [
+                ["debrief", "Debrief"],
+                ["bounties", "Bounties"],
+                ["comms", "Comms"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === id}
+                className="jf-tab"
+                onClick={() => onTabChange(id)}
+              >
+                {label}
+              </button>
             ))}
-          </ul>
-        )}
-      </section>
+          </nav>
 
-      <div className="sf-dir-sugs" role="group" aria-label="Suggested questions">
-        {SUGGESTIONS.map((s) => (
-          <button key={s} type="button" className="sf-dir-sug" onClick={() => ask(s)}>
-            {s}
-          </button>
-        ))}
-      </div>
+          <div className="jf-body">
+            {activeTab === "debrief" && (
+              <>
+                {debrief && stats ? (
+                  <>
+                    <div className="jf-debrief-hero">
+                      <div className="jf-grade-ring">
+                        <svg
+                          viewBox="0 0 54 54"
+                          style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+                          aria-hidden="true"
+                        >
+                          <circle
+                            cx="27"
+                            cy="27"
+                            r="24"
+                            fill="none"
+                            stroke="rgba(89, 224, 255, 0.25)"
+                            strokeWidth="2"
+                          />
+                          <circle
+                            cx="27"
+                            cy="27"
+                            r="24"
+                            fill="none"
+                            stroke={debrief.grade === "S" ? "#ffb43c" : "#59e0ff"}
+                            strokeWidth="2"
+                            strokeDasharray="110 42"
+                          />
+                        </svg>
+                        <span className="jf-grade-letter" data-grade={debrief.grade}>
+                          {debrief.grade}
+                        </span>
+                      </div>
+                      <p className="jf-debrief-headline">{debrief.headline}</p>
+                    </div>
 
-      <form
-        className="sf-dir-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          ask(input);
-        }}
-      >
-        <label className="sf-dir-form-label" htmlFor="sf-dir-input">
-          Your question
-        </label>
-        <div className="sf-dir-form-row">
-          <input
-            id="sf-dir-input"
-            className="sf-dir-input"
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask the Flight Director"
-            autoComplete="off"
-          />
-          <button
-            className="sf-dir-send"
-            type="submit"
-            disabled={input.trim().length === 0}
-          >
-            SEND
-          </button>
-        </div>
-      </form>
+                    <div className="jf-spec">
+                      <div className="jf-spec-cell">
+                        <span className="jf-spec-k">Score</span>
+                        <span className="jf-spec-v">
+                          {scoreFor(stats.distance, stats.coins, stats.bonusScore ?? 0).toLocaleString()}
+                        </span>
+                      </div>
+                      <div className="jf-spec-cell">
+                        <span className="jf-spec-k">Distance</span>
+                        <span className="jf-spec-v">{`${Math.floor(stats.distance)} km`}</span>
+                      </div>
+                      <div className="jf-spec-cell">
+                        <span className="jf-spec-k">Crystals / Max Combo</span>
+                        <span className="jf-spec-v">{`${stats.coins} / ${stats.maxCombo ?? 0}x`}</span>
+                      </div>
+                      <div className="jf-spec-cell">
+                        <span className="jf-spec-k">Near Misses</span>
+                        <span className="jf-spec-v">{stats.nearMisses ?? 0}</span>
+                      </div>
+                      <div className="jf-spec-cell">
+                        <span className="jf-spec-k">Galaxy</span>
+                        <span className="jf-spec-v">
+                          {STAGE_CATALOG[Math.min(stats.galaxyIndex, STAGE_CATALOG.length - 1)]?.name ?? "Violet Drift"}
+                        </span>
+                      </div>
+                      <div className="jf-spec-cell">
+                        <span className="jf-spec-k">Top Speed</span>
+                        <span className="jf-spec-v">{`${Math.round(stats.topSpeed)} u/s`}</span>
+                      </div>
+                    </div>
 
-      <footer className="sf-dir-foot">
-        <p className="sf-dir-count">{BAKED_ANSWERS.length} answers loaded for this console.</p>
-        <p className="sf-dir-note">
-          Answers pre generated from the live Santai agent and grounded in knowledge base 835.
-          No runtime token is required.
-        </p>
-      </footer>
-    </section>
+                    <ul className="jf-insights">
+                      {debrief.insights.map((line, i) => (
+                        <li key={i}>{line}</li>
+                      ))}
+                    </ul>
+
+                    <div className="jf-next-box">{`NEXT // ${debrief.nextAction}`}</div>
+
+                    <div className="jf-actions">
+                      <button type="button" className="jf-btn" onClick={copyReport}>
+                        {reportCopied ? "Copied" : "Copy Report"}
+                      </button>
+                      <button type="button" className="jf-btn" onClick={submitToHub}>
+                        Submit to Hub
+                      </button>
+                      <a
+                        className="jf-btn"
+                        href={DIRECTOR_META.agentUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Santai Agent 466
+                      </a>
+                    </div>
+                  </>
+                ) : (
+                  <p className="jf-msg-text" style={{ color: "#8a94a6" }}>
+                    No completed run yet. Launch a flight and finish a run to unlock your graded
+                    tactical debrief.
+                  </p>
+                )}
+              </>
+            )}
+
+            {activeTab === "bounties" && (
+              <>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span className="jf-meta-foot">ACTIVE FLIGHT BOUNTIES</span>
+                  <button type="button" className="jf-btn" onClick={rotateBounties}>
+                    Rotate Bounties
+                  </button>
+                </div>
+                {bounties.map((b) => {
+                  const pct = b.target > 0 ? Math.min(100, Math.round((b.current / b.target) * 100)) : 0;
+                  return (
+                    <div key={b.id} className={`jf-bounty-card${b.completed ? " is-done" : ""}`}>
+                      <div className="jf-bounty-top">
+                        <span className="jf-bounty-title">
+                          {b.completed ? `✓ ${b.title}` : b.title}
+                        </span>
+                        <span className="jf-bounty-reward">{`+${b.reward} PTS`}</span>
+                      </div>
+                      <p className="jf-bounty-desc">{b.description}</p>
+                      <div className="jf-mini-bar" aria-hidden="true">
+                        <div className="jf-mini-fill" style={{ width: `${pct}%` }} />
+                      </div>
+                      <span className="jf-mini-b-val" style={{ textAlign: "right" }}>
+                        {b.completed ? "COMPLETED" : `${b.current} / ${b.target}`}
+                      </span>
+                    </div>
+                  );
+                })}
+              </>
+            )}
+
+            {activeTab === "comms" && (
+              <>
+                <div
+                  className="jf-msgs"
+                  role="log"
+                  aria-live="polite"
+                  ref={(el) => {
+                    if (el) el.scrollTop = el.scrollHeight;
+                  }}
+                >
+                  {messages.map((m) => (
+                    <article key={m.id} className="jf-msg" data-role={m.role}>
+                      <span className="jf-msg-who">{m.role === "director" ? "DIRECTOR" : "YOU"}</span>
+                      <p className="jf-msg-text">{m.text}</p>
+                    </article>
+                  ))}
+                </div>
+
+                <div className="jf-sugs">
+                  {SUGGESTIONS.map((s) => (
+                    <button key={s} type="button" className="jf-sug" onClick={() => ask(s)}>
+                      {s}
+                    </button>
+                  ))}
+                </div>
+
+                <form
+                  className="jf-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    ask(input);
+                  }}
+                >
+                  <input
+                    className="jf-input"
+                    type="text"
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    placeholder="Ask Flight Director..."
+                    aria-label="Ask Flight Director"
+                    autoComplete="off"
+                  />
+                  <button type="submit" className="jf-send" disabled={input.trim().length === 0}>
+                    SEND
+                  </button>
+                </form>
+
+                <p className="jf-meta-foot">
+                  {`SANTAI AGENT ${DIRECTOR_META.agentId} / KB ${DIRECTOR_META.kbId} / ${BAKED_ANSWERS.length} FIELD NOTES LOADED`}
+                </p>
+              </>
+            )}
+          </div>
+        </section>
+      )}
+    </div>
   );
 }

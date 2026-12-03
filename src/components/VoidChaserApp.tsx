@@ -9,11 +9,6 @@ import {
   useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { TEXTURE_MANIFEST } from "../game/system";
-import { loadDiscoveries } from "../game/store";
-import { lastRun, formatRunReport } from "../game/run-stats";
-import { DIRECTOR_META } from "../game/director-data";
-import { loadBoard } from "../game/leaderboard";
 import {
   isPaused,
   setPaused,
@@ -21,7 +16,6 @@ import {
   togglePause,
 } from "../game/pause";
 import { mainRunner, restart } from "../game/runner";
-import { scoreFor } from "../game/score";
 import { STAGE_CATALOG } from "../game/stages";
 import {
   musicSnapshot,
@@ -30,7 +24,7 @@ import {
   subscribeMusic,
   toggleMusicMute,
 } from "../game/audio";
-import FlightDirector from "./FlightDirector";
+import FlightDirector, { type DirectorTab } from "./FlightDirector";
 import HUD from "./HUD";
 import InfoModal from "./InfoModal";
 
@@ -48,9 +42,6 @@ const bungee = Bungee_Hairline({
 const APP_STYLE = `
 @media (min-width: 1101px) {
   .sf-app .sf-shell {
-    grid-template-columns: minmax(0, 1fr) 330px;
-  }
-  .sf-app .sf-shell.sf-shell--console-closed {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -431,11 +422,10 @@ function formatKm(value: number): string {
 }
 
 export default function VoidChaserApp() {
-  const [consoleOpen, setConsoleOpen] = useState(false);
+  const [directorOpen, setDirectorOpen] = useState(false);
+  const [directorTab, setDirectorTab] = useState<DirectorTab>("debrief");
   const [rulesOpen, setRulesOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
-  const [runTick, setRunTick] = useState(0);
-  const [reportCopied, setReportCopied] = useState(false);
   const paused = useSyncExternalStore(subscribePause, isPaused, isPaused);
   const music = useSyncExternalStore(
     subscribeMusic,
@@ -447,10 +437,12 @@ export default function VoidChaserApp() {
   const pauseToggleRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const pauseOverlayRef = useRef<HTMLDivElement>(null);
-  const copyResetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const onOpenConsole = () => setConsoleOpen(true);
+    const onOpenConsole = () => {
+      setDirectorTab("debrief");
+      setDirectorOpen(true);
+    };
     window.addEventListener("voidchaser:open-console", onOpenConsole);
     return () => window.removeEventListener("voidchaser:open-console", onOpenConsole);
   }, []);
@@ -554,56 +546,8 @@ export default function VoidChaserApp() {
   };
 
   useEffect(() => {
-    loadDiscoveries();
-  }, []);
-
-  useEffect(() => {
     startMusic();
   }, []);
-
-  useEffect(() => {
-    if (!consoleOpen) return;
-    const refreshTimer = setInterval(() => setRunTick((n) => n + 1), 1000);
-    return () => clearInterval(refreshTimer);
-  }, [consoleOpen]);
-
-  useEffect(() => {
-    return () => {
-      if (copyResetRef.current !== null) {
-        clearTimeout(copyResetRef.current);
-      }
-    };
-  }, []);
-
-  const copyRunReport = async (): Promise<void> => {
-    const stats = lastRun();
-    if (!stats) return;
-    try {
-      await navigator.clipboard.writeText(formatRunReport(stats));
-      setReportCopied(true);
-      if (copyResetRef.current !== null) {
-        clearTimeout(copyResetRef.current);
-      }
-      copyResetRef.current = setTimeout(() => setReportCopied(false), 1500);
-    } catch {
-      setReportCopied(false);
-    }
-  };
-
-  void runTick;
-  const stats = lastRun();
-
-  const submitToHub = async (): Promise<void> => {
-    if (stats === null) return;
-    const name = loadBoard()[0]?.name ?? "PILOT";
-    const score = scoreFor(stats.distance, stats.coins, stats.bonusScore ?? 0);
-    try {
-      await navigator.clipboard.writeText(`${name} ${score}`);
-    } catch {
-      setReportCopied(false);
-    }
-    window.open(DIRECTOR_META.agentUrl, "_blank", "noopener,noreferrer");
-  };
 
   return (
     <div className="sf-app">
@@ -669,19 +613,15 @@ export default function VoidChaserApp() {
         <button
           type="button"
           className="sf-quick-btn"
-          aria-label="Console"
-          aria-expanded={consoleOpen}
-          onClick={(): void => setConsoleOpen((open) => !open)}
+          aria-label="Flight Director Overlay"
+          aria-expanded={directorOpen}
+          onClick={(): void => setDirectorOpen((open) => !open)}
         >
-          &gt;&gt;
+          HUD
         </button>
       </div>
 
-      <div
-        className={
-          consoleOpen ? "sf-shell" : "sf-shell sf-shell--console-closed"
-        }
-      >
+      <div className="sf-shell sf-shell--console-closed">
         <main
           className="sf-center"
           style={{ gridTemplateRows: "minmax(0, 1fr)" }}
@@ -700,108 +640,18 @@ export default function VoidChaserApp() {
             </div>
           </div>
         </main>
-
-        {consoleOpen ? (
-          <aside className="sf-director-wrap" aria-label="Flight Director">
-            <section className="sf-run-report" aria-label="Last run report">
-              <h2 className="sf-run-report-title">Last run</h2>
-              {stats !== null ? (
-                <>
-                  <div className="sf-run-spec">
-                    <div className="sf-run-spec-row">
-                      <span className="sf-run-spec-k">Score</span>
-                      <span className="sf-run-spec-v">
-                        {scoreFor(stats.distance, stats.coins, stats.bonusScore ?? 0).toLocaleString()}
-                      </span>
-                    </div>
-                    <div className="sf-run-spec-row">
-                      <span className="sf-run-spec-k">Distance</span>
-                      <span className="sf-run-spec-v">{`${Math.floor(stats.distance)} km`}</span>
-                    </div>
-                    <div className="sf-run-spec-row">
-                      <span className="sf-run-spec-k">Crystals / Max Combo</span>
-                      <span className="sf-run-spec-v">
-                        {`${stats.coins} / ${stats.maxCombo ?? 0}x`}
-                      </span>
-                    </div>
-                    <div className="sf-run-spec-row">
-                      <span className="sf-run-spec-k">Near Misses</span>
-                      <span className="sf-run-spec-v">{stats.nearMisses ?? 0}</span>
-                    </div>
-                    <div className="sf-run-spec-row">
-                      <span className="sf-run-spec-k">Galaxy</span>
-                      <span className="sf-run-spec-v">
-                        {STAGE_CATALOG[Math.min(stats.galaxyIndex, STAGE_CATALOG.length - 1)]?.name ?? "Violet Drift"}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="sf-run-report-actions">
-                    <button
-                      type="button"
-                      className="sf-console-btn"
-                      onClick={copyRunReport}
-                    >
-                      {reportCopied ? "Copied" : "Copy report"}
-                    </button>
-                    <button
-                      type="button"
-                      className="sf-console-btn"
-                      onClick={submitToHub}
-                    >
-                      Submit to hub
-                    </button>
-                    <a
-                      className="sf-console-btn"
-                      href={DIRECTOR_META.agentUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Ask the Flight Director
-                    </a>
-                  </div>
-                </>
-              ) : (
-                <p className="sf-run-report-empty">
-                  No run recorded yet.
-                </p>
-              )}
-            </section>
-            <FlightDirector />
-            <details className="sf-console-credits">
-              <summary>Credits</summary>
-              <p className="sf-console-credits-item">
-                Real kernel and real TLE satellites, staged log distance
-                compression, warp as time compression, point mass bodies,
-                procedural debris.
-              </p>
-              <p className="sf-console-credits-item">
-                Stage skies: NASA/ESA Hubble Space Telescope images
-                (public domain / CC BY 4.0).
-              </p>
-              <p className="sf-console-credits-item">
-                Ships: Liz Reddington (2 models) and T-65 X-Wing by Ti
-                Kawamoto, [CC-BY] via Poly Pizza. Soundtrack: Cyberpunk by
-                Monume.
-              </p>
-              <ul className="sf-console-credits-list">
-                {TEXTURE_MANIFEST.map((entry) => (
-                  <li key={entry.key} className="sf-console-credits-item">
-                    <span className="sf-console-credits-key">
-                      {entry.key}
-                    </span>
-                    <span className="sf-console-credits-credit">
-                      {entry.credit}
-                    </span>
-                    <span className="sf-console-credits-license">
-                      {entry.license}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          </aside>
-        ) : null}
       </div>
+
+      <FlightDirector
+        open={directorOpen}
+        activeTab={directorTab}
+        onTabChange={setDirectorTab}
+        onOpen={(tab): void => {
+          if (tab) setDirectorTab(tab);
+          setDirectorOpen(true);
+        }}
+        onClose={(): void => setDirectorOpen(false)}
+      />
 
       {paused && !rulesOpen ? (
         <div
