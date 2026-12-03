@@ -131,3 +131,98 @@ export function sweepFrame(
   g_hit.distance = m.distance0 + (m.distance1 - m.distance0) * bestT;
   return g_hit;
 }
+
+/**
+ * Checks whether a hostile obstacle grazed past the ship within `margin`
+ * corridor units outside the collision spheres without actually hitting.
+ * Mutates `nearMissed = true` on the matched obstacle so each obstacle awards
+ * at most one near-miss bonus. Zero per-frame allocation.
+ */
+export function detectNearMiss(
+  obstacles: readonly ObstacleRecord[],
+  m: FrameMotion,
+  count: number,
+  margin = 1.35,
+): ObstacleRecord | null {
+  const n = Number.isFinite(count)
+    ? Math.max(0, Math.min(count, obstacles.length))
+    : 0;
+  if (
+    !Number.isFinite(m.shipX1)
+    || !Number.isFinite(m.shipY1)
+    || !Number.isFinite(m.dz)
+    || margin <= 0
+  ) {
+    return null;
+  }
+
+  for (let i = 0; i < n; i++) {
+    const o = obstacles[i];
+    if (!o || o.nearMissed) {
+      continue;
+    }
+    if (o.kind !== "asteroid" && o.kind !== "satellite" && o.kind !== "debris") {
+      continue;
+    }
+    if (!Number.isFinite(o.x) || !Number.isFinite(o.y) || !Number.isFinite(o.z) || !Number.isFinite(o.radius)) {
+      continue;
+    }
+    // Only evaluate obstacles currently crossing or just passing the ship plane.
+    if (o.z < -2.2 || o.z > 1.8) {
+      continue;
+    }
+    for (const s of SHIP_SPHERES) {
+      const dx = m.shipX1 - o.x;
+      const dy = m.shipY1 - o.y;
+      const dz = s.z - o.z;
+      const distSq = dx * dx + dy * dy + dz * dz;
+      const minR = s.radius + o.radius;
+      const maxR = minR + margin;
+      if (distSq > minR * minR && distSq <= maxR * maxR) {
+        o.nearMissed = true;
+        return o;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Checks whether a crystal ("coin") falls within an extended pickup radius
+ * granted by a ship's magnetic trait. Zero per-frame allocation.
+ */
+export function findBonusCoin(
+  obstacles: readonly ObstacleRecord[],
+  m: FrameMotion,
+  count: number,
+  extraRadius: number,
+): ObstacleRecord | null {
+  if (!Number.isFinite(extraRadius) || extraRadius <= 0) {
+    return null;
+  }
+  const n = Number.isFinite(count)
+    ? Math.max(0, Math.min(count, obstacles.length))
+    : 0;
+  for (let i = 0; i < n; i++) {
+    const o = obstacles[i];
+    if (!o || o.kind !== "coin") {
+      continue;
+    }
+    if (!Number.isFinite(o.x) || !Number.isFinite(o.y) || !Number.isFinite(o.z) || !Number.isFinite(o.radius)) {
+      continue;
+    }
+    if (o.z < -2.2 || o.z > 1.8) {
+      continue;
+    }
+    for (const s of SHIP_SPHERES) {
+      const dx = m.shipX1 - o.x;
+      const dy = m.shipY1 - o.y;
+      const dz = s.z - o.z;
+      const maxR = s.radius + o.radius + extraRadius;
+      if (dx * dx + dy * dy + dz * dz <= maxR * maxR) {
+        return o;
+      }
+    }
+  }
+  return null;
+}

@@ -1,5 +1,7 @@
 // Ship selection state shared by the scene (model loading) and the HUD (fleet picker); no three.js imports, so both sides can depend on plain data. The picked id persists under a localStorage key and falls back to DEFAULT_SHIP_ID when missing or corrupt.
 
+import type { ShipTrait } from "./types";
+
 const SHIP_STORAGE_KEY = "voidchaser:ship";
 
 export interface ShipOption {
@@ -18,6 +20,8 @@ export interface ShipOption {
   readonly rotationY: number;
   /** Local X position for the thruster cone. */
   readonly engineOffsetX: number;
+  /** Signature gameplay perk for this vessel. */
+  readonly trait: ShipTrait;
 }
 
 /**
@@ -33,6 +37,17 @@ export const SHIP_FLEET: readonly ShipOption[] = [
     scale: 2.0,
     rotationY: Math.PI / 2,
     engineOffsetX: -1.1,
+    trait: {
+      id: "time-warp",
+      label: "TIME WARP",
+      summary: "+25% slow-motion duration",
+      latSpeedMult: 1,
+      slowmoDurationMult: 1.25,
+      coinRadiusBonus: 0,
+      coinValueBonus: 0,
+      iFramesBonusS: 0,
+      nearMissMult: 1,
+    },
   },
   {
     id: "redpanda",
@@ -41,6 +56,17 @@ export const SHIP_FLEET: readonly ShipOption[] = [
     scale: 2.2,
     rotationY: Math.PI / 2,
     engineOffsetX: -1.1,
+    trait: {
+      id: "crystal-magnet",
+      label: "CRYSTAL MAGNET",
+      summary: "+0.65 crystal pickup reach",
+      latSpeedMult: 1,
+      slowmoDurationMult: 1,
+      coinRadiusBonus: 0.65,
+      coinValueBonus: 0,
+      iFramesBonusS: 0,
+      nearMissMult: 1,
+    },
   },
   {
     id: "flamingo",
@@ -49,6 +75,17 @@ export const SHIP_FLEET: readonly ShipOption[] = [
     scale: 2.4,
     rotationY: Math.PI / 2,
     engineOffsetX: -1.1,
+    trait: {
+      id: "nimble-wings",
+      label: "NIMBLE WINGS",
+      summary: "+15% lateral steering speed",
+      latSpeedMult: 1.15,
+      slowmoDurationMult: 1,
+      coinRadiusBonus: 0,
+      coinValueBonus: 0,
+      iFramesBonusS: 0,
+      nearMissMult: 1,
+    },
   },
   {
     id: "bee",
@@ -57,6 +94,17 @@ export const SHIP_FLEET: readonly ShipOption[] = [
     scale: 1.8,
     rotationY: Math.PI / 2,
     engineOffsetX: -1.1,
+    trait: {
+      id: "golden-harvest",
+      label: "GOLDEN HARVEST",
+      summary: "+2 bonus points per crystal",
+      latSpeedMult: 1,
+      slowmoDurationMult: 1,
+      coinRadiusBonus: 0,
+      coinValueBonus: 2,
+      iFramesBonusS: 0,
+      nearMissMult: 1,
+    },
   },
   {
     id: "liz",
@@ -65,6 +113,17 @@ export const SHIP_FLEET: readonly ShipOption[] = [
     scale: 2.0,
     rotationY: Math.PI / 2,
     engineOffsetX: -1.1,
+    trait: {
+      id: "reinforced-hull",
+      label: "REINFORCED HULL",
+      summary: "+0.5s post-hit invulnerability",
+      latSpeedMult: 1,
+      slowmoDurationMult: 1,
+      coinRadiusBonus: 0,
+      coinValueBonus: 0,
+      iFramesBonusS: 0.5,
+      nearMissMult: 1,
+    },
   },
   {
     id: "liz-2",
@@ -73,6 +132,17 @@ export const SHIP_FLEET: readonly ShipOption[] = [
     scale: 2.2,
     rotationY: Math.PI / 2,
     engineOffsetX: -1.1,
+    trait: {
+      id: "slipstream",
+      label: "SLIPSTREAM",
+      summary: "+20% near-miss graze bonus",
+      latSpeedMult: 1,
+      slowmoDurationMult: 1,
+      coinRadiusBonus: 0,
+      coinValueBonus: 0,
+      iFramesBonusS: 0,
+      nearMissMult: 1.2,
+    },
   },
   {
     id: "xwing",
@@ -81,6 +151,17 @@ export const SHIP_FLEET: readonly ShipOption[] = [
     scale: 2.6,
     rotationY: Math.PI,
     engineOffsetX: -1.1,
+    trait: {
+      id: "ace-handling",
+      label: "ACE HANDLING",
+      summary: "+10% agility & +0.35 crystal reach",
+      latSpeedMult: 1.1,
+      slowmoDurationMult: 1,
+      coinRadiusBonus: 0.35,
+      coinValueBonus: 0,
+      iFramesBonusS: 0,
+      nearMissMult: 1,
+    },
   },
 ];
 

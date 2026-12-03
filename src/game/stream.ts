@@ -5,7 +5,7 @@
 // state, so the same seed plus the same generation inputs yield the same
 // records: distance script and hull state, since repair rolls are skipped at full hull.
 
-import type { Runner, ObstacleRecord, ObstacleKind, StreamState } from "./types";
+import type { Runner, ObstacleRecord, ObstacleKind, HostileKind, StreamState } from "./types";
 import { RUNNER_TUNING } from "./runner";
 
 /** Single source of stream tuning. Field names are part of the public
@@ -152,6 +152,7 @@ function spawnFromFreeList(
   rec.spin = nextRandom(s) < 0.5 ? -spinMagnitude : spinMagnitude;
   rec.spawnDistance = rowDistance;
   rec.z = r.distance - rowDistance;
+  rec.nearMissed = false;
   s.active[s.activeCount] = rec;
   s.activeCount++;
 }
@@ -179,6 +180,7 @@ function spawnPickupFromFreeList(
   rec.spin = 0;
   rec.spawnDistance = pathDistance;
   rec.z = r.distance - pathDistance;
+  rec.nearMissed = false;
   s.active[s.activeCount] = rec;
   s.activeCount++;
   return true;
@@ -295,6 +297,7 @@ function createRecord(): ObstacleRecord {
     yaw: 0,
     spin: 0,
     spawnDistance: 0,
+    nearMissed: false,
   };
 }
 
@@ -392,7 +395,7 @@ export function activeObstacles(s: StreamState): readonly ObstacleRecord[] {
 }
 
 /** True for kinds that end the run on contact. */
-export function isHostile(kind: ObstacleKind): boolean {
+export function isHostile(kind: ObstacleKind): kind is HostileKind {
   return kind === "asteroid" || kind === "satellite" || kind === "debris";
 }
 

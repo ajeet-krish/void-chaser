@@ -2,12 +2,12 @@
 
 import { Bungee_Hairline, Chakra_Petch, IBM_Plex_Mono } from "next/font/google";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { RunnerSnapshot } from "../game/types";
+import type { LeaderboardEntry, RunnerSnapshot } from "../game/types";
 import { mainRunner, restart, RUNNER_TUNING, snapshotOf } from "../game/runner";
 import { cycleShip, shipSnapshot, subscribeShip } from "../game/ship-select";
 import { currentStage, getStageState } from "../game/stages";
 import { lastRun } from "../game/run-stats";
-import { addEntry, loadBoard } from "../game/leaderboard";
+import { fetchGlobalBoard, loadBoard, submitGlobalScore } from "../game/leaderboard";
 import { scoreFor } from "../game/score";
 
 const chakra = Chakra_Petch({
@@ -554,6 +554,115 @@ const STYLES = `
   background: radial-gradient(ellipse at center, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.12) 45%, rgba(255,255,255,0) 72%);
   animation: hud-flash-cycle 0.6s ease-out forwards;
 }
+.hud-combo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+}
+.hud-combo-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--hud-gold);
+}
+.hud-combo-bar {
+  width: 96px;
+  height: 2px;
+  background: rgba(255, 216, 77, 0.2);
+  overflow: hidden;
+}
+.hud-combo-fill {
+  height: 100%;
+  background: var(--hud-gold);
+}
+.hud-callout {
+  position: absolute;
+  top: 112px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  background: rgba(7, 11, 20, 0.72);
+  border: 1px solid rgba(89, 224, 255, 0.45);
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--hud-cyan);
+  text-shadow: 0 0 10px rgba(89, 224, 255, 0.55);
+  animation: hud-callout-pop 1.35s ease-out both;
+}
+.hud-callout[data-kind="nearmiss"] {
+  border-color: rgba(255, 180, 60, 0.65);
+  color: var(--hud-amber);
+  text-shadow: 0 0 10px rgba(255, 180, 60, 0.5);
+}
+.hud-callout[data-kind="combo"] {
+  border-color: rgba(255, 216, 77, 0.65);
+  color: var(--hud-gold);
+}
+.hud-callout[data-kind="bounty"] {
+  border-color: rgba(80, 250, 123, 0.65);
+  color: #50fa7b;
+}
+@keyframes hud-callout-pop {
+  0% { opacity: 0; transform: translate(-50%, 8px) scale(0.95); }
+  15% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  80% { opacity: 1; transform: translate(-50%, -2px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -10px) scale(0.98); }
+}
+.hud-ship-trait {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 12px;
+  background: rgba(7, 11, 20, 0.68);
+  border: 1px solid rgba(89, 224, 255, 0.24);
+  border-radius: 4px;
+}
+.hud-ship-trait-name {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--hud-cyan);
+}
+.hud-ship-trait-desc {
+  font-size: 10px;
+  color: var(--hud-steel);
+}
+.hud-board-source {
+  margin-left: 8px;
+  padding: 1px 5px;
+  border: 1px solid rgba(89, 224, 255, 0.35);
+  border-radius: 2px;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--hud-cyan);
+}
+.hud-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.hud-debrief-btn {
+  pointer-events: auto;
+  min-height: 36px;
+  padding: 0 14px;
+  background: rgba(7, 11, 20, 0.7);
+  border: 1px solid rgba(89, 224, 255, 0.4);
+  border-radius: 3px;
+  color: var(--hud-cyan);
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.hud-debrief-btn:hover {
+  background: rgba(89, 224, 255, 0.14);
+}
 @keyframes hud-flash-cycle {
   from { opacity: 1; }
   to { opacity: 0; }
@@ -703,12 +812,32 @@ export default function HUD() {
   const [live, setLive] = useState<RunnerSnapshot>(() => snapshotOf(mainRunner()));
   const [banner, setBanner] = useState<string | null>(null);
   const [flash, setFlash] = useState(0);
+  const [callout, setCallout] = useState<{ id: number; text: string; kind: string } | null>(null);
+  const [board, setBoard] = useState<LeaderboardEntry[]>(() => loadBoard());
+  const [boardSource, setBoardSource] = useState<"global" | "local">("local");
+  const [submittingScore, setSubmittingScore] = useState(false);
   const [savedRank, setSavedRank] = useState<number | null>(null);
+  const [savedSubmitted, setSavedSubmitted] = useState(false);
   const [pilotName, setPilotName] = useState("");
   const ship = useSyncExternalStore(subscribeShip, shipSnapshot, shipSnapshot);
   const lastStageIndexRef = useRef(getStageState().index);
+  const lastCalloutIdRef = useRef(0);
+  const lastRunStateRef = useRef(live.state);
   const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const calloutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startKeyupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchGlobalBoard().then((res) => {
+      if (!active) return;
+      setBoard(res.entries);
+      setBoardSource(res.source);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let frameId = 0;
@@ -718,7 +847,29 @@ export default function HUD() {
       frameId = requestAnimationFrame(poll);
       if (now - lastTick < REFRESH_MS) return;
       lastTick = now;
-      setLive(snapshotOf(mainRunner()));
+      const snap = snapshotOf(mainRunner());
+      setLive(snap);
+
+      if (snap.state !== lastRunStateRef.current) {
+        lastRunStateRef.current = snap.state;
+        if (snap.state === "crashed" || snap.state === "ready") {
+          fetchGlobalBoard().then((res) => {
+            setBoard(res.entries);
+            setBoardSource(res.source);
+          });
+        }
+      }
+
+      if (snap.lastCalloutId > lastCalloutIdRef.current && snap.lastCalloutText.length > 0) {
+        lastCalloutIdRef.current = snap.lastCalloutId;
+        setCallout({ id: snap.lastCalloutId, text: snap.lastCalloutText, kind: snap.lastCalloutKind });
+        if (calloutTimerRef.current !== null) clearTimeout(calloutTimerRef.current);
+        calloutTimerRef.current = setTimeout(() => {
+          calloutTimerRef.current = null;
+          setCallout(null);
+        }, 1350);
+      }
+
       const stageIndex = getStageState().index;
       if (stageIndex !== lastStageIndexRef.current) {
         lastStageIndexRef.current = stageIndex;
@@ -738,6 +889,10 @@ export default function HUD() {
       if (bannerTimerRef.current !== null) {
         clearTimeout(bannerTimerRef.current);
         bannerTimerRef.current = null;
+      }
+      if (calloutTimerRef.current !== null) {
+        clearTimeout(calloutTimerRef.current);
+        calloutTimerRef.current = null;
       }
     };
   }, []);
@@ -785,27 +940,45 @@ export default function HUD() {
 
   const distanceKm = groupThin(live.distance * RUNNER_TUNING.UNITS_PER_KM);
   const slowmoWidth = clamp01(live.slowmoRemainingS / RUNNER_TUNING.SLOWMO_DURATION_S) * 100;
+  const comboWidth = clamp01(live.comboTimerS / RUNNER_TUNING.COMBO_WINDOW_S) * 100;
   const newBest = live.score > 0 && live.score >= live.bestScore;
   const stageIndex = getStageState().index;
 
   // Saved-rank state is scoped to a single run: clear it once the runner leaves the crashed state.
-  if (live.state !== "crashed" && savedRank !== null) {
+  if (live.state !== "crashed" && (savedRank !== null || savedSubmitted)) {
     setSavedRank(null);
+    setSavedSubmitted(false);
   }
 
   const stats = lastRun();
-  const runScore = stats !== null ? scoreFor(stats.distance, stats.coins) : live.score;
+  const runScore = stats !== null ? scoreFor(stats.distance, stats.coins, stats.bonusScore ?? 0) : live.score;
   const timeText = stats !== null ? `${stats.timeS.toFixed(1)} s` : "0.0 s";
   const topSpeed = stats !== null ? Math.round(stats.topSpeed) : whole(live.speed);
-  const board = live.state === "crashed" ? loadBoard() : [];
-  const previewBoard = live.state === "ready" ? loadBoard().slice(0, 5) : [];
+  const previewBoard = live.state === "ready" ? board.slice(0, 5) : [];
   const qualifies = board.length < 10 || runScore > board[9].score;
 
-  const submitScore = (): void => {
+  const submitScore = async (): Promise<void> => {
     const trimmed = pilotName.trim();
-    if (trimmed.length === 0) return;
-    const result = addEntry(trimmed, runScore);
-    setSavedRank(result?.rank ?? null);
+    if (trimmed.length === 0 || submittingScore) return;
+    setSubmittingScore(true);
+    try {
+      const result = await submitGlobalScore({
+        name: trimmed,
+        score: runScore,
+        shipId: ship.id,
+        galaxy: currentStage().name,
+      });
+      setBoard(result.entries);
+      setBoardSource(result.source);
+      setSavedRank(result.rank);
+      setSavedSubmitted(true);
+    } finally {
+      setSubmittingScore(false);
+    }
+  };
+
+  const openDebriefConsole = (): void => {
+    window.dispatchEvent(new CustomEvent("voidchaser:open-console"));
   };
 
   return (
@@ -830,8 +1003,24 @@ export default function HUD() {
       </div>
 
       <CoinRack coins={live.coins} shield={live.shield} />
+      {live.state === "flying" && live.combo > 0 && (
+        <div className="hud-combo" style={{ position: "absolute", top: 76, left: 20 }}>
+          <div className="hud-combo-label">
+            {live.comboMultiplier > 1 ? `COMBO x${live.comboMultiplier} (${live.combo})` : `STREAK ${live.combo}`}
+          </div>
+          <div className="hud-combo-bar" aria-hidden="true">
+            <div className="hud-combo-fill" style={{ width: `${comboWidth}%` }} />
+          </div>
+        </div>
+      )}
       <SpeedLadder speed={live.speed} />
       <HullBar hp={live.hp} />
+
+      {callout !== null && (
+        <div key={callout.id} className={`hud-callout ${chakra.className}`} data-kind={callout.kind} role="status">
+          {callout.text}
+        </div>
+      )}
 
       {banner !== null && (
         <div key={banner} className={`hud-stage-banner ${chakra.className}`} role="status">
@@ -854,10 +1043,13 @@ export default function HUD() {
             </button>
             {previewBoard.length > 0 && (
               <div className="hud-title-board">
-                <div className="hud-micro">TOP 10</div>
+                <div className="hud-micro">
+                  TOP 10
+                  <span className="hud-board-source">{boardSource === "global" ? "GLOBAL" : "LOCAL"}</span>
+                </div>
                 <div className="hud-board-rows">
                   {previewBoard.map((entry, index) => (
-                    <div key={`${entry.name}-${index}`} className="hud-board-row">
+                    <div key={entry.id ?? `${entry.name}-${index}`} className="hud-board-row">
                       <span className="hud-board-rank">{index + 1}</span>
                       <span className="hud-board-name">{entry.name}</span>
                       <span className="hud-board-score">{groupThin(entry.score)}</span>
@@ -886,6 +1078,10 @@ export default function HUD() {
               >
                 ›
               </button>
+            </div>
+            <div className="hud-ship-trait">
+              <span className="hud-ship-trait-name">{ship.trait.label}</span>
+              <span className="hud-ship-trait-desc">{ship.trait.summary}</span>
             </div>
             <div className="hud-micro">A / D OR ARROWS TO CHANGE SHIP</div>
             <div className="hud-micro">DRAG SHIP TO INSPECT</div>
@@ -927,14 +1123,30 @@ export default function HUD() {
               <span className="hud-stat-label">TIME</span>
               <span className="hud-stat-value">{timeText}</span>
             </div>
+            <div className="hud-stat">
+              <span className="hud-stat-label">NEAR MISS</span>
+              <span className="hud-stat-value">{whole(stats?.nearMisses ?? live.nearMissCount)}</span>
+            </div>
+            <div className="hud-stat">
+              <span className="hud-stat-label">MAX COMBO</span>
+              <span className="hud-stat-value">{whole(stats?.maxCombo ?? live.combo)}</span>
+            </div>
           </div>
-          <button type="button" className={`hud-cta ${chakra.className}`} onClick={relaunch}>
-            Fly again
-          </button>
+          <div className="hud-card-actions">
+            <button type="button" className={`hud-cta ${chakra.className}`} onClick={relaunch}>
+              Fly again
+            </button>
+            <button type="button" className="hud-debrief-btn" onClick={openDebriefConsole}>
+              Tactical Debrief
+            </button>
+          </div>
           <div className="hud-hint">or press R</div>
           <div className="hud-board">
-            <h2 className="hud-board-head">TOP 10</h2>
-            {qualifies && savedRank === null && (
+            <h2 className="hud-board-head">
+              TOP 10
+              <span className="hud-board-source">{boardSource === "global" ? "GLOBAL" : "LOCAL"}</span>
+            </h2>
+            {qualifies && !savedSubmitted && (
               <div className="hud-board-form">
                 <input
                   className="hud-board-input"
@@ -949,17 +1161,17 @@ export default function HUD() {
                   type="button"
                   className="hud-board-save"
                   onClick={submitScore}
-                  disabled={pilotName.trim().length === 0}
+                  disabled={pilotName.trim().length === 0 || submittingScore}
                 >
-                  Save score
+                  {submittingScore ? "Saving..." : "Save score"}
                 </button>
               </div>
             )}
-            {(savedRank !== null || !qualifies) && (
+            {(savedSubmitted || !qualifies) && (
               <div className="hud-board-rows">
                 {board.map((entry, index) => (
                   <div
-                    key={`${entry.name}-${index}`}
+                    key={entry.id ?? `${entry.name}-${index}`}
                     className={`hud-board-row${savedRank === index + 1 ? " is-saved" : ""}`}
                   >
                     <span className="hud-board-rank">{index + 1}</span>

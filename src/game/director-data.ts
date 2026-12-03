@@ -59,8 +59,8 @@ export const BAKED_ANSWERS: AgentAnswer[] = [
   {
     id: "q6-scoring",
     intent: "scoring",
-    question: "How is score calculated, and where is my best score kept?",
-    answers: ["Score is floor(distance) plus 10 for each crystal you collect. So 1,234 units travelled with 7 crystals gives 1,234 plus 70, which is 1,304. Your best score is stored locally in your browser, so it stays on that device and browser. Clearing site data or switching browsers or devices will reset it."],
+    question: "How is score calculated, combos, near misses, and global leaderboard?",
+    answers: ["Score is floor(distance) plus 10 per crystal plus bonus points from crystal combos, near-miss grazes (+25 base), and Flight Director bounties. Chaining crystals within 2.5 seconds scales multipliers from 2x up to 4x. Qualifying scores save to the Global Top 10 arcade history (with local browser fallback)."],
     sourceAgentId: "466",
     sourceModel: "claude-haiku-5-5",
     generatedAt: "2026-12-01",
@@ -69,8 +69,8 @@ export const BAKED_ANSWERS: AgentAnswer[] = [
   {
     id: "q7-tips",
     intent: "tips",
-    question: "Give me three tips for a longer run.",
-    answers: ["Three tips for a longer run: 1. Save your shield. Every run starts with one, so keep it for a hit you cannot steer around. 2. Grab the blue diamond crystals. Each is worth 10 points, the same as 10 units of distance, so a short detour for a crystal often pays off. 3. Time your purple dodecahedron slow motion. It runs forward speed at 0.45x for 3.5 seconds; take it when the corridor ahead looks crowded, since you get more time to react."],
+    question: "Give me three tips for a longer run and ship traits.",
+    answers: ["Three tips: 1. Pick a ship trait that fits your style (Finn extends slow-mo +25%, Rae widens crystal reach, Fernando boosts steering +15%, Barbara adds +2 crystal value, Spaceship II boosts near-miss points +20%). 2. Chain crystals within 2.5s to build 2x to 4x combos. 3. Trigger purple slow-mo cells before dense two-block corridors."],
     sourceAgentId: "466",
     sourceModel: "claude-haiku-5-5",
     generatedAt: "2026-12-01",

@@ -1,14 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useGame, gameEvents, logEvent } from "../game/store";
 import {
   BAKED_ANSWERS,
   DIRECTOR_META,
   FALLBACK_ANSWER,
-  MISSION_CARD,
   findAnswer,
 } from "../game/director-data";
+import {
+  bountiesSnapshot,
+  rotateBounties,
+  subscribeBounties,
+} from "../game/bounties";
+import { lastRun } from "../game/run-stats";
+import { formatDebriefText, generateTacticalDebrief } from "../game/debrief";
 
 type DirectorMessage = {
   id: number;
@@ -19,22 +25,22 @@ type DirectorMessage = {
 const SUGGESTIONS = [
   "How do I play?",
   "What do the pickups do?",
-  "What are the galaxies?",
-  "How is score calculated?",
+  "How do combos work?",
+  "Tips and ship traits?",
 ];
 
 const STYLES = `
 .sf-director {
-  --sf-bg: #1b1c24;
-  --sf-panel: #21222c;
-  --sf-sunken: #14151b;
-  --sf-line: rgba(98, 114, 164, 0.35);
-  --sf-ink: #f8f8f2;
-  --sf-muted: #a6aecd;
-  --sf-cyan: #8be9fd;
+  --sf-bg: rgba(7, 11, 20, 0.84);
+  --sf-panel: rgba(12, 18, 32, 0.72);
+  --sf-sunken: rgba(4, 7, 14, 0.88);
+  --sf-line: rgba(139, 233, 253, 0.2);
+  --sf-ink: #f2f6ff;
+  --sf-muted: #8a94a6;
+  --sf-cyan: #59e0ff;
   --sf-green: #50fa7b;
-  --sf-purple: #bd93f9;
-  --sf-orange: #ffb86c;
+  --sf-purple: #b06aff;
+  --sf-orange: #ffb43c;
   --sf-pink: #ff79c6;
   box-sizing: border-box;
   display: flex;
@@ -45,8 +51,9 @@ const STYLES = `
   max-height: 100%;
   padding: 0.85rem;
   background: var(--sf-bg);
+  backdrop-filter: blur(14px);
   border: 1px solid var(--sf-line);
-  border-radius: 3px;
+  border-radius: 5px;
   color: var(--sf-ink);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
 }
@@ -194,40 +201,90 @@ const STYLES = `
   padding: 0.55rem 0.6rem;
   background: var(--sf-panel);
   border: 1px solid var(--sf-line);
+  border-radius: 4px;
 }
-.sf-dir-mission-title {
-  margin: 0 0 0.3rem;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--sf-cyan);
+.sf-dir-bounty-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
 }
-.sf-dir-mission-summary {
-  margin: 0 0 0.5rem;
-  font-size: 11px;
-  line-height: 1.55;
+.sf-dir-bounty-rotate {
+  padding: 0.2rem 0.5rem;
+  background: transparent;
+  border: 1px solid var(--sf-line);
+  border-radius: 2px;
   color: var(--sf-muted);
-}
-.sf-dir-steps {
-  margin: 0;
-  padding-left: 1.3rem;
-  display: grid;
-  gap: 0.3rem;
-}
-.sf-dir-step {
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--sf-ink);
-}
-.sf-dir-step::marker {
-  color: var(--sf-purple);
-}
-.sf-dir-mission-meta {
-  margin: 0.55rem 0 0;
-  padding-top: 0.45rem;
-  border-top: 1px solid var(--sf-line);
+  font-family: inherit;
   font-size: 9px;
   letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.sf-dir-bounty-rotate:hover {
+  border-color: var(--sf-cyan);
+  color: var(--sf-cyan);
+}
+.sf-dir-bounties {
+  display: grid;
+  gap: 0.55rem;
+}
+.sf-dir-bounty {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.45rem 0.5rem;
+  background: rgba(7, 11, 20, 0.55);
+  border: 1px solid rgba(138, 148, 166, 0.18);
+  border-radius: 3px;
+}
+.sf-dir-bounty.is-done {
+  border-color: rgba(80, 250, 123, 0.45);
+}
+.sf-dir-bounty-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.sf-dir-bounty-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sf-ink);
+}
+.sf-dir-bounty.is-done .sf-dir-bounty-title {
+  color: var(--sf-green);
+}
+.sf-dir-bounty-reward {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--sf-orange);
+  font-variant-numeric: tabular-nums;
+}
+.sf-dir-bounty-desc {
+  margin: 0;
+  font-size: 10px;
   color: var(--sf-muted);
+}
+.sf-dir-bounty-bar {
+  height: 3px;
+  background: rgba(138, 148, 166, 0.2);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.sf-dir-bounty-fill {
+  height: 100%;
+  background: var(--sf-cyan);
+  transition: width 160ms ease;
+}
+.sf-dir-bounty.is-done .sf-dir-bounty-fill {
+  background: var(--sf-green);
+}
+.sf-dir-bounty-count {
+  font-size: 9px;
+  color: var(--sf-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 .sf-dir-ev-list {
   margin: 0;
@@ -409,14 +466,59 @@ const STYLES = `
 
 export default function FlightDirector() {
   const snapshot = useGame();
+  const bounties = useSyncExternalStore(subscribeBounties, bountiesSnapshot, bountiesSnapshot);
+  const lastDebriefAtRef = useRef<string | null>(null);
   const [messages, setMessages] = useState<DirectorMessage[]>(() => [
     {
       id: 0,
       role: "director",
-      text: "Hello, pilot. Flight Director online. Ship: endless runner mode. Ask me anything about this mission or the physics behind it.",
+      text: "Flight Director online. I track live bounties during flight and deliver a tactical debrief after every run. Ask about controls, combos, ship traits, or galaxies.",
     },
   ]);
   const [input, setInput] = useState("");
+
+  useEffect(() => {
+    const checkDebrief = () => {
+      const stats = lastRun();
+      if (!stats || stats.endedAt === lastDebriefAtRef.current) {
+        return;
+      }
+      lastDebriefAtRef.current = stats.endedAt;
+      const debrief = generateTacticalDebrief(stats);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: prev.length,
+          role: "director",
+          text: formatDebriefText(debrief),
+        },
+      ]);
+    };
+    checkDebrief();
+    const timer = setInterval(checkDebrief, 300);
+    return () => clearInterval(timer);
+  }, []);
+
+  const triggerManualDebrief = () => {
+    const stats = lastRun();
+    if (!stats) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: prev.length,
+          role: "director",
+          text: "No completed run recorded yet. Launch a flight and crash or finish to generate a tactical debrief.",
+        },
+      ]);
+      return;
+    }
+    const debrief = generateTacticalDebrief(stats);
+    setMessages((prev) => [
+      ...prev,
+      { id: prev.length, role: "player", text: "Debrief my last run" },
+      { id: prev.length + 1, role: "director", text: formatDebriefText(debrief) },
+    ]);
+  };
 
   const ask = (raw: string) => {
     const question = raw.trim();
@@ -447,16 +549,12 @@ export default function FlightDirector() {
           </h2>
           <span className="sf-dir-status">
             <span className="sf-dir-dot" aria-hidden="true" />
-            ONLINE
+            LIVE TELEMETRY
           </span>
         </div>
         <div className="sf-dir-provenance">
           <span className="sf-dir-prov-text">
-            {`SANTAI AGENT ${DIRECTOR_META.agentId} / KB ${DIRECTOR_META.kbId} / ${DIRECTOR_META.model
-              .split("-")
-              .slice(0, 2)
-              .join(" ")
-              .toUpperCase()}`}
+            {`SANTAI AGENT ${DIRECTOR_META.agentId} / KB ${DIRECTOR_META.kbId}`}
           </span>
           <a
             className="sf-dir-live"
@@ -487,21 +585,41 @@ export default function FlightDirector() {
       </div>
 
       <section className="sf-dir-mission" aria-labelledby="sf-dir-mission-h">
-        <h3 className="sf-dir-block-h" id="sf-dir-mission-h">
-          MISSION BRIEF
-        </h3>
-        <p className="sf-dir-mission-title">{MISSION_CARD.title}</p>
-        <p className="sf-dir-mission-summary">{MISSION_CARD.summary}</p>
-        <ol className="sf-dir-steps">
-          {MISSION_CARD.steps.map((step, i) => (
-            <li key={i} className="sf-dir-step">
-              {step}
-            </li>
-          ))}
-        </ol>
-        <p className="sf-dir-mission-meta">
-          SOURCE {MISSION_CARD.sourceWorkflowId} / PUBLISHED {MISSION_CARD.publishedAt}
-        </p>
+        <div className="sf-dir-bounty-head">
+          <h3 className="sf-dir-block-h" id="sf-dir-mission-h" style={{ margin: 0 }}>
+            LIVE BOUNTIES
+          </h3>
+          <div style={{ display: "flex", gap: "0.35rem" }}>
+            <button type="button" className="sf-dir-bounty-rotate" onClick={triggerManualDebrief}>
+              Debrief
+            </button>
+            <button type="button" className="sf-dir-bounty-rotate" onClick={rotateBounties}>
+              Rotate
+            </button>
+          </div>
+        </div>
+        <div className="sf-dir-bounties">
+          {bounties.map((b) => {
+            const pct = b.target > 0 ? Math.min(100, Math.round((b.current / b.target) * 100)) : 0;
+            return (
+              <div key={b.id} className={`sf-dir-bounty${b.completed ? " is-done" : ""}`}>
+                <div className="sf-dir-bounty-row">
+                  <span className="sf-dir-bounty-title">
+                    {b.completed ? `✓ ${b.title}` : b.title}
+                  </span>
+                  <span className="sf-dir-bounty-reward">{`+${b.reward}`}</span>
+                </div>
+                <p className="sf-dir-bounty-desc">{b.description}</p>
+                <div className="sf-dir-bounty-bar" aria-hidden="true">
+                  <div className="sf-dir-bounty-fill" style={{ width: `${pct}%` }} />
+                </div>
+                <span className="sf-dir-bounty-count">
+                  {b.completed ? "COMPLETED" : `${b.current} / ${b.target}`}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       <section className="sf-dir-events" aria-labelledby="sf-dir-events-h">

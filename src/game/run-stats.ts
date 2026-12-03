@@ -1,9 +1,10 @@
 // Per-run stats feed the Console report and the Santai deep link; nothing leaves the browser.
-import type { RunStats, ObstacleRecord, StageConfig } from "./types";
+import type { RunStats, ObstacleRecord, StageConfig, HostileKind } from "./types";
 import { isHostile } from "./stream";
 import { STAGE_CATALOG } from "./stages";
 import { scoreFor } from "./score";
 import { mainRunner } from "./runner";
+import { getSelectedShip } from "./ship-select";
 
 /** Forward window around the ship counted as in view for hazard sampling. */
 const HOSTILE_REACH_Z = 120;
@@ -20,6 +21,11 @@ let active = false;
 let timeS = 0;
 let topSpeed = 0;
 let shieldsUsed = 0;
+let maxCombo = 0;
+let hitsTaken = 0;
+let slowmoUsed = 0;
+let bountiesCompleted = 0;
+let causeOfCrash: HostileKind | null = null;
 const kindsSeen = new Set<string>();
 let last: RunStats | null = null;
 
@@ -43,6 +49,11 @@ export function beginRun(): void {
   timeS = 0;
   topSpeed = 0;
   shieldsUsed = 0;
+  maxCombo = 0;
+  hitsTaken = 0;
+  slowmoUsed = 0;
+  bountiesCompleted = 0;
+  causeOfCrash = null;
   kindsSeen.clear();
 }
 
@@ -59,9 +70,13 @@ export function sampleRun(dtS: number, obstacles: readonly ObstacleRecord[], cou
     return;
   }
   timeS += dtS;
-  const speed = mainRunner().speed;
+  const runner = mainRunner();
+  const speed = runner.speed;
   if (Number.isFinite(speed)) {
     topSpeed = Math.max(topSpeed, speed);
+  }
+  if (Number.isFinite(runner.combo)) {
+    maxCombo = Math.max(maxCombo, runner.combo);
   }
   if (kindsSeen.size >= HOSTILE_KIND_LIMIT) {
     return;
@@ -89,6 +104,29 @@ export function noteShieldAbsorb(): void {
   }
 }
 
+/** Counts an unshielded hull hit and optional fatal hazard kind. */
+export function noteHullHit(kind?: HostileKind, fatal = false): void {
+  if (!active) return;
+  hitsTaken += 1;
+  if (fatal && kind !== undefined) {
+    causeOfCrash = kind;
+  }
+}
+
+/** Counts one slow-motion pickup activated. */
+export function noteSlowmoPickup(): void {
+  if (active) {
+    slowmoUsed += 1;
+  }
+}
+
+/** Counts one bounty completed during this run. */
+export function noteBountyCompleted(): void {
+  if (active) {
+    bountiesCompleted += 1;
+  }
+}
+
 /**
  * Closes the active run and builds its report. Returns null when no run is
  * active, so a second call is a no-op. Non-finite fields clamp to 0 rather
@@ -104,6 +142,8 @@ export function endRun(
     return null;
   }
   active = false;
+  const runner = mainRunner();
+  const ship = getSelectedShip();
   const report: RunStats = {
     distance: safeNumber(distance),
     coins: safeNumber(coins),
@@ -114,6 +154,15 @@ export function endRun(
     shieldsUsed,
     shieldRemaining,
     endedAt: new Date().toISOString(),
+    shipId: ship.id,
+    shipName: ship.name,
+    maxCombo: Math.max(maxCombo, safeNumber(runner.combo)),
+    nearMisses: safeNumber(runner.nearMissCount),
+    bonusScore: safeNumber(runner.bonusScore),
+    hitsTaken,
+    slowmoUsed,
+    bountiesCompleted,
+    causeOfCrash,
   };
   last = report;
   return report;

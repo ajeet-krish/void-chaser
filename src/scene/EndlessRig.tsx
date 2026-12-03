@@ -4,13 +4,25 @@ import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import ShipModel from "./Ship";
-import { mainRunner, stepRunner, restart, crash, collectCoin, collectShield, absorbHit, applyHit, applySlowmo, collectRepair, RUNNER_TUNING } from "../game/runner";
+import { mainRunner, stepRunner, restart, crash, collectCoin, collectShield, absorbHit, applyHit, applySlowmo, collectRepair, recordNearMiss, awardBountyBonus, RUNNER_TUNING } from "../game/runner";
 import { getStream, advanceStream, resetStream, activeObstacles, isHostile, findById, removeRecord } from "../game/stream";
-import { sweepFrame } from "../game/collision";
+import { sweepFrame, detectNearMiss, findBonusCoin } from "../game/collision";
 import { advanceStages, getStageState } from "../game/stages";
 import { loadBest, saveBest } from "../game/score";
-import { beginRun, sampleRun, noteShieldAbsorb, endRun } from "../game/run-stats";
+import { beginRun, sampleRun, noteShieldAbsorb, noteHullHit, noteSlowmoPickup, noteBountyCompleted, endRun } from "../game/run-stats";
 import { isPaused, togglePause } from "../game/pause";
+import { getSelectedShip } from "../game/ship-select";
+import { evaluateBounties } from "../game/bounties";
+import {
+  playCrystalSfx,
+  playNearMissSfx,
+  playShieldBreakSfx,
+  playHullHitSfx,
+  playSlowmoSfx,
+  playRepairSfx,
+  playGalaxyWarpSfx,
+  playBountyCompleteSfx,
+} from "../game/sfx";
 import type { Runner, RunState, SteerIntent } from "../game/types";
 
 const FOV_BASE = 64;
@@ -258,6 +270,7 @@ export default function EndlessRig() {
       }
       lastStateForResetRef.current = runner.state;
 
+      const shipTrait = getSelectedShip().trait;
       const held = keys.current;
       frameDist0 = runner.distance;
       frameX0 = runner.lateralX;
@@ -267,7 +280,7 @@ export default function EndlessRig() {
       steerScratch.dy = axis(held.KeyS || held.ArrowDown, held.KeyW || held.ArrowUp);
       const startHeld = held.Space;
       if (runner.state !== "ready" || startHeld) {
-        stepRunner(runner, dt, steerScratch);
+        stepRunner(runner, dt, steerScratch, shipTrait.latSpeedMult);
       }
 
       if (runner.state !== lastStateRef.current) {
@@ -300,6 +313,12 @@ export default function EndlessRig() {
         sampleAccum += dt;
         if (sampleAccum >= 0.25) {
           sampleRun(sampleAccum, activeObstacles(streamState), streamState.activeCount);
+          const completedBounties = evaluateBounties(runner, getStageState().index);
+          for (const b of completedBounties) {
+            awardBountyBonus(runner, b.reward, b.title);
+            noteBountyCompleted();
+            playBountyCompleteSfx();
+          }
           sampleAccum = 0;
         }
       }
@@ -329,37 +348,78 @@ export default function EndlessRig() {
                 // is destroyed so it cannot re-trigger next frame.
                 traumaRef.current = 0.6;
                 noteShieldAbsorb();
+                playShieldBreakSfx();
                 removeRecord(streamState, rec.id);
               } else {
-                const outcome = applyHit(runner);
+                const outcome = applyHit(runner, shipTrait.iFramesBonusS);
                 if (outcome === "dead") {
+                  noteHullHit(rec.kind, true);
                   crash(runner);
                   traumaRef.current = 1;
+                  playHullHitSfx();
                   removeRecord(streamState, rec.id);
                 } else {
                   // damaged
+                  noteHullHit(rec.kind, false);
                   traumaRef.current = 0.6;
+                  playHullHitSfx();
                   removeRecord(streamState, rec.id);
                 }
               }
             } else if (rec.kind === "coin") {
-              collectCoin(runner);
+              collectCoin(runner, shipTrait.coinValueBonus);
+              playCrystalSfx(runner.combo);
               removeRecord(streamState, rec.id);
             } else if (rec.kind === "shield") {
               collectShield(runner);
+              playRepairSfx();
               removeRecord(streamState, rec.id);
             } else if (rec.kind === "slowmo") {
-              applySlowmo(runner);
+              applySlowmo(runner, shipTrait.slowmoDurationMult);
+              noteSlowmoPickup();
+              playSlowmoSfx();
               removeRecord(streamState, rec.id);
             } else if (rec.kind === "repair") {
-              if (collectRepair(runner)) removeRecord(streamState, rec.id);
+              if (collectRepair(runner)) {
+                playRepairSfx();
+                removeRecord(streamState, rec.id);
+              }
+            }
+          }
+        } else {
+          if (shipTrait.coinRadiusBonus > 0) {
+            const bonusCoin = findBonusCoin(
+              activeObstacles(streamState),
+              motionScratch,
+              streamState.activeCount,
+              shipTrait.coinRadiusBonus
+            );
+            if (bonusCoin !== null) {
+              collectCoin(runner, shipTrait.coinValueBonus);
+              playCrystalSfx(runner.combo);
+              removeRecord(streamState, bonusCoin.id);
+            }
+          }
+          if (runner.iFramesS <= 0) {
+            const grazed = detectNearMiss(
+              activeObstacles(streamState),
+              motionScratch,
+              streamState.activeCount
+            );
+            if (grazed !== null) {
+              recordNearMiss(runner, shipTrait.nearMissMult);
+              playNearMissSfx();
             }
           }
         }
       }
 
       advanceStream(streamState, runner);
+      const prevStageIndex = getStageState().index;
       advanceStages(runner, dt);
+      if (getStageState().index !== prevStageIndex) {
+        playGalaxyWarpSfx();
+      }
     }
 
     const group = groupRef.current;

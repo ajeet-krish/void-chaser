@@ -103,17 +103,35 @@ describe("run lifecycle", () => {
       shieldsUsed: 0,
       shieldRemaining: false,
       endedAt: expect.any(String),
+      shipId: "frog",
+      shipName: "Finn the Frog",
+      maxCombo: 0,
+      nearMisses: 0,
+      bonusScore: 0,
+      hitsTaken: 0,
+      slowmoUsed: 0,
+      bountiesCompleted: 0,
+      causeOfCrash: null,
     });
     expect(report.endedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     expect(Date.parse(report.endedAt)).not.toBeNaN();
     expect(Object.keys(report).sort()).toEqual([
+      "bonusScore",
+      "bountiesCompleted",
+      "causeOfCrash",
       "coins",
       "distance",
       "endedAt",
       "galaxyIndex",
+      "hitsTaken",
       "hostileKindsSeen",
+      "maxCombo",
+      "nearMisses",
       "shieldRemaining",
       "shieldsUsed",
+      "shipId",
+      "shipName",
+      "slowmoUsed",
       "timeS",
       "topSpeed",
     ]);
@@ -301,6 +319,15 @@ describe("dt guards", () => {
       shieldsUsed: 0,
       shieldRemaining: true,
       endedAt: expect.any(String),
+      shipId: "frog",
+      shipName: "Finn the Frog",
+      maxCombo: 0,
+      nearMisses: 0,
+      bonusScore: 0,
+      hitsTaken: 0,
+      slowmoUsed: 0,
+      bountiesCompleted: 0,
+      causeOfCrash: null,
     });
     expect(rs.lastRun()).not.toBeNull();
   });

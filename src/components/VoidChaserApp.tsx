@@ -32,6 +32,7 @@ import {
 } from "../game/audio";
 import FlightDirector from "./FlightDirector";
 import HUD from "./HUD";
+import InfoModal from "./InfoModal";
 
 const SolarSystemCanvas = dynamic(
   () => import("../scene/SolarSystemCanvas"),
@@ -385,6 +386,36 @@ const APP_STYLE = `
   gap: 8px;
   margin-top: 10px;
 }
+.sf-run-spec {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  background: rgba(7, 11, 20, 0.72);
+  border: 1px solid rgba(139, 233, 253, 0.2);
+  border-radius: 4px;
+}
+.sf-run-spec-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 0;
+  border-bottom: 1px solid rgba(138, 148, 166, 0.14);
+  font-size: 11px;
+}
+.sf-run-spec-row:last-child {
+  border-bottom: none;
+}
+.sf-run-spec-k {
+  color: #8a94a6;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-size: 10px;
+}
+.sf-run-spec-v {
+  color: #f2f6ff;
+  font-variant-numeric: tabular-nums;
+}
 a.sf-console-btn {
   text-decoration: none;
 }
@@ -402,6 +433,7 @@ function formatKm(value: number): string {
 export default function VoidChaserApp() {
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [runTick, setRunTick] = useState(0);
   const [reportCopied, setReportCopied] = useState(false);
   const paused = useSyncExternalStore(subscribePause, isPaused, isPaused);
@@ -416,6 +448,12 @@ export default function VoidChaserApp() {
   const dialogRef = useRef<HTMLDivElement>(null);
   const pauseOverlayRef = useRef<HTMLDivElement>(null);
   const copyResetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const onOpenConsole = () => setConsoleOpen(true);
+    window.addEventListener("voidchaser:open-console", onOpenConsole);
+    return () => window.removeEventListener("voidchaser:open-console", onOpenConsole);
+  }, []);
 
   const closeRules = (): void => {
     setRulesOpen(false);
@@ -558,7 +596,7 @@ export default function VoidChaserApp() {
   const submitToHub = async (): Promise<void> => {
     if (stats === null) return;
     const name = loadBoard()[0]?.name ?? "PILOT";
-    const score = scoreFor(stats.distance, stats.coins);
+    const score = scoreFor(stats.distance, stats.coins, stats.bonusScore ?? 0);
     try {
       await navigator.clipboard.writeText(`${name} ${score}`);
     } catch {
@@ -598,6 +636,15 @@ export default function VoidChaserApp() {
             }}
           />
         </div>
+        <button
+          type="button"
+          className="sf-quick-btn"
+          aria-label="About and credits"
+          aria-expanded={infoOpen}
+          onClick={(): void => setInfoOpen((open) => !open)}
+        >
+          INFO
+        </button>
         <button
           type="button"
           className="sf-quick-btn"
@@ -660,7 +707,34 @@ export default function VoidChaserApp() {
               <h2 className="sf-run-report-title">Last run</h2>
               {stats !== null ? (
                 <>
-                  <pre>{formatRunReport(stats)}</pre>
+                  <div className="sf-run-spec">
+                    <div className="sf-run-spec-row">
+                      <span className="sf-run-spec-k">Score</span>
+                      <span className="sf-run-spec-v">
+                        {scoreFor(stats.distance, stats.coins, stats.bonusScore ?? 0).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="sf-run-spec-row">
+                      <span className="sf-run-spec-k">Distance</span>
+                      <span className="sf-run-spec-v">{`${Math.floor(stats.distance)} km`}</span>
+                    </div>
+                    <div className="sf-run-spec-row">
+                      <span className="sf-run-spec-k">Crystals / Max Combo</span>
+                      <span className="sf-run-spec-v">
+                        {`${stats.coins} / ${stats.maxCombo ?? 0}x`}
+                      </span>
+                    </div>
+                    <div className="sf-run-spec-row">
+                      <span className="sf-run-spec-k">Near Misses</span>
+                      <span className="sf-run-spec-v">{stats.nearMisses ?? 0}</span>
+                    </div>
+                    <div className="sf-run-spec-row">
+                      <span className="sf-run-spec-k">Galaxy</span>
+                      <span className="sf-run-spec-v">
+                        {STAGE_CATALOG[Math.min(stats.galaxyIndex, STAGE_CATALOG.length - 1)]?.name ?? "Violet Drift"}
+                      </span>
+                    </div>
+                  </div>
                   <div className="sf-run-report-actions">
                     <button
                       type="button"
@@ -916,6 +990,7 @@ export default function VoidChaserApp() {
           </div>
         </div>
       ) : null}
+      {infoOpen ? <InfoModal onClose={(): void => setInfoOpen(false)} /> : null}
     </div>
   );
 }

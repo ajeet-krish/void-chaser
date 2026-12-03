@@ -148,6 +148,20 @@ export type RunState = "ready" | "flying" | "crashed";
 /** Discrete steering command from keyboard input, one axis each. */
 export type SteerIntent = { dx: -1 | 0 | 1; dy: -1 | 0 | 1 };
 
+export type CalloutKind = "combo" | "nearmiss" | "bounty" | "shield" | "";
+
+export interface ShipTrait {
+  readonly id: string;
+  readonly label: string;
+  readonly summary: string;
+  readonly latSpeedMult: number;
+  readonly slowmoDurationMult: number;
+  readonly coinRadiusBonus: number;
+  readonly coinValueBonus: number;
+  readonly iFramesBonusS: number;
+  readonly nearMissMult: number;
+}
+
 export interface RunnerSnapshot {
   state: RunState;
   /** Corridor units travelled since run start. */
@@ -170,6 +184,22 @@ export interface RunnerSnapshot {
   shield: boolean;
   /** Visual bank angle in radians, roll derived from lateral velocity. */
   bank: number;
+  /** Active crystal streak count. */
+  combo: number;
+  /** Active crystal multiplier (1 to 4). */
+  comboMultiplier: number;
+  /** Seconds remaining before combo resets. */
+  comboTimerS: number;
+  /** Extra points earned from combos, near misses, and bounties. */
+  bonusScore: number;
+  /** Count of near-miss grazes in the current run. */
+  nearMissCount: number;
+  /** Monotonic id for the latest HUD callout. */
+  lastCalloutId: number;
+  /** Short HUD callout text. */
+  lastCalloutText: string;
+  /** Semantic kind for HUD callout styling. */
+  lastCalloutKind: CalloutKind;
 }
 
 export interface RunnerStore {
@@ -203,6 +233,14 @@ export interface Runner {
    *  hit consumes it instead of crashing, and a shield pickup recharges it. */
   shield: boolean;
   bank: number;
+  combo: number;
+  comboMultiplier: number;
+  comboTimerS: number;
+  bonusScore: number;
+  nearMissCount: number;
+  lastCalloutId: number;
+  lastCalloutText: string;
+  lastCalloutKind: CalloutKind;
 }
 // Obstacle and stream contract (Phase 5.2)
 
@@ -231,6 +269,8 @@ export interface ObstacleRecord {
   spin: number;
   /** Distance reading when this instance was spawned, for respawn logic. */
   spawnDistance: number;
+  /** True once this hostile obstacle has awarded a near-miss bonus. */
+  nearMissed?: boolean;
 }
 
 /** Coalesced result of one collision sweep. At most one hit per tick. */
@@ -366,14 +406,60 @@ export interface RunStats {
   shieldRemaining: boolean;
   /** ISO date the run ended. */
   endedAt: string;
+  /** Selected ship id and name for the run. */
+  shipId?: string;
+  shipName?: string;
+  /** Peak crystal combo streak reached during the run. */
+  maxCombo?: number;
+  /** Total near-miss grazes scored during the run. */
+  nearMisses?: number;
+  /** Total bonus points from combos, near misses, and bounties. */
+  bonusScore?: number;
+  /** Total unshielded hull hits taken. */
+  hitsTaken?: number;
+  /** Number of slow-motion pickups activated. */
+  slowmoUsed?: number;
+  /** Number of bounties completed during this run. */
+  bountiesCompleted?: number;
+  /** Final hostile kind that ended the run, if any. */
+  causeOfCrash?: HostileKind | null;
 }
+
+export interface BountyDef {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string;
+  readonly metric: "coins" | "distance" | "nearMisses" | "maxCombo" | "galaxyIndex" | "shieldedDistance";
+  readonly target: number;
+  readonly reward: number;
+}
+
+export interface BountyProgress extends BountyDef {
+  current: number;
+  completed: boolean;
+}
+
+export interface TacticalDebrief {
+  grade: "S" | "A" | "B" | "C";
+  headline: string;
+  insights: string[];
+  nextAction: string;
+  generatedAt: string;
+}
+
 // Leaderboard contract (round 4, arcade top 10)
 
-/** One arcade leaderboard row. Scores are device-local until submitted to the hub. */
+/** One arcade leaderboard row. Supports both global API and localStorage fallback. */
 export interface LeaderboardEntry {
+  /** Optional unique id for global arcade history rows. */
+  id?: string;
   /** Pilot name, 1 to 12 characters after trimming. */
   name: string;
   score: number;
+  /** Optional ship id flown on that run. */
+  shipId?: string;
+  /** Optional galaxy name reached on that run. */
+  galaxy?: string;
   /** ISO date the score was set. */
   date: string;
 }

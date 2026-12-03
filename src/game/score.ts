@@ -49,9 +49,10 @@ export function memoryBest(): number {
   return best;
 }
 
-/** Formula shared by the sim and tests: score equals distance floor plus 10 per coin. */
-export function scoreFor(distance: number, coins: number): number {
+/** Formula shared by the sim and tests: score equals distance floor plus 10 per coin plus any bonus points. */
+export function scoreFor(distance: number, coins: number, bonusScore = 0): number {
   const safeDistance = Number.isFinite(distance) ? distance : 0;
   const safeCoins = Number.isFinite(coins) ? coins : 0;
-  return Math.floor(safeDistance) + safeCoins * 10;
+  const safeBonus = Number.isFinite(bonusScore) ? bonusScore : 0;
+  return Math.floor(safeDistance) + safeCoins * 10 + Math.floor(safeBonus);
 }

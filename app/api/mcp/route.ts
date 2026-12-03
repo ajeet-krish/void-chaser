@@ -3,6 +3,8 @@ import { DEFAULT_CFG, PRESETS } from "../../../src/lib/presets";
 import { runAnalyticChecks } from "../../../src/lib/verify-ts";
 import { BODIES, DEBRIS_FIELDS, TEXTURE_MANIFEST, TLE_SOURCES } from "../../../src/game/system";
 import { BAKED_ANSWERS, DIRECTOR_META, MISSION_CARD } from "../../../src/game/director-data";
+import { BOUNTY_POOL } from "../../../src/game/bounties";
+import { readGlobalLeaderboard } from "../../../src/lib/leaderboard-store";
 
 export const runtime = "nodejs";
 
@@ -11,10 +13,10 @@ const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
   "Access-Control-Allow-Headers": "content-type, mcp-session-id",
-  "Mcp-Session-Id": "launch-lab-3d-static",
+  "Mcp-Session-Id": "void-chaser-static",
 };
 
-const SERVER_INFO = { name: "launch-lab-3d", version: "0.1.0" };
+const SERVER_INFO = { name: "void-chaser", version: "0.2.0" };
 const PROTOCOL_VERSION = "2025-06-18";
 
 const HONESTY_TEXT = [
@@ -81,7 +83,7 @@ const TOOLS: ToolSpec[] = [
   {
     name: "get_director",
     description:
-      "Return Flight Director provenance, the daily mission card and the pre generated grounded answer corpus from Santai agent 366.",
+      "Return Flight Director provenance, live bounty definitions, and the grounded answer corpus from Santai agent 466.",
     inputSchema: emptySchema(),
   },
   {
@@ -94,23 +96,28 @@ const TOOLS: ToolSpec[] = [
     description: "Return the texture manifest with attribution required by CC BY 4.0.",
     inputSchema: emptySchema(),
   },
+  {
+    name: "get_leaderboard",
+    description: "Return the current Global Top 10 arcade leaderboard entries.",
+    inputSchema: emptySchema(),
+  },
 ];
 
 function buildManifest(): unknown {
   return {
-    name: "launch-lab-3d",
+    name: "void-chaser",
     purpose:
-      "A browser space exploration game with a photo textured solar system, real satellites and debris, assisted Newtonian flight, and a Flight Director grounded in Santai Hub.",
+      "A zero-install 3D endless arcade space dash with deterministic obstacle streams, signature ship traits, procedural Web Audio SFX, a live Flight Director with bounties and tactical debriefs, and a Global Top 10 leaderboard.",
     inventory: [
       {
         group: "app shell",
         path: "app",
-        files: ["globals.css", "layout.tsx", "page.tsx", "api/mcp/route.ts"],
+        files: ["globals.css", "layout.tsx", "page.tsx", "api/mcp/route.ts", "api/leaderboard/route.ts"],
       },
       {
         group: "UI components",
         path: "src/components",
-        files: ["VoidChaserApp.tsx", "HUD.tsx", "FlightDirector.tsx"],
+        files: ["VoidChaserApp.tsx", "HUD.tsx", "FlightDirector.tsx", "InfoModal.tsx"],
       },
       {
         group: "3D scene",
@@ -128,6 +135,7 @@ function buildManifest(): unknown {
           "runner.ts", "stream.ts", "collision.ts", "stages.ts", "run-stats.ts",
           "leaderboard.ts", "pause.ts", "score.ts", "store.ts", "system.ts",
           "director-data.ts", "types.ts", "ship-select.ts", "audio.ts",
+          "sfx.ts", "bounties.ts", "debrief.ts",
         ],
       },
       {
@@ -262,6 +270,7 @@ function buildDirector(): unknown {
   return {
     meta: DIRECTOR_META,
     mission: MISSION_CARD,
+    bounties: BOUNTY_POOL,
     answerCount: BAKED_ANSWERS.length,
     answers: BAKED_ANSWERS.map((a) => ({
       id: a.id,
@@ -269,7 +278,7 @@ function buildDirector(): unknown {
       question: a.question,
       text: a.answers[0],
     })),
-    note: "Answers are pre generated from Santai agent 366 and grounded in knowledge base 835. There is no runtime Santai token in the game.",
+    note: "Answers are pre generated from Santai agent 466 and grounded in knowledge base 835, paired with live run-aware tactical debriefs and trackable bounties.",
   };
 }
 
@@ -323,7 +332,7 @@ function rpcError(id: unknown, code: number, message: string): NextResponse {
   });
 }
 
-function handleToolCall(id: unknown, params: Record<string, unknown>): NextResponse {
+async function handleToolCall(id: unknown, params: Record<string, unknown>): Promise<NextResponse> {
   const name = typeof params.name === "string" ? params.name : "";
   let payload: unknown;
   switch (name) {
@@ -350,6 +359,9 @@ function handleToolCall(id: unknown, params: Record<string, unknown>): NextRespo
       break;
     case "get_texture_credits":
       payload = buildTextureCredits();
+      break;
+    case "get_leaderboard":
+      payload = { entries: await readGlobalLeaderboard(), source: "global" };
       break;
     default:
       return rpcError(id, -32602, `Unknown tool: ${name || "(missing name)"}`);
@@ -393,7 +405,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       case "tools/list":
         return rpcResult(id, { tools: TOOLS });
       case "tools/call":
-        return handleToolCall(id, params);
+        return await handleToolCall(id, params);
       default:
         return rpcError(id, -32601, `Unknown method: ${rpc.method}`);
     }
