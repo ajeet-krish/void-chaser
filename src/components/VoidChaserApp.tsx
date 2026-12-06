@@ -23,6 +23,11 @@ import {
   subscribeMusic,
   toggleMusicMute,
 } from "../game/audio";
+import {
+  graphicsSnapshot,
+  subscribeGraphics,
+  toggleGraphicsMode,
+} from "../game/graphics";
 import FlightDirector, { type DirectorTab } from "./FlightDirector";
 import HUD from "./HUD";
 import InfoModal from "./InfoModal";
@@ -207,6 +212,11 @@ export default function VoidChaserApp() {
     subscribeMusic,
     musicSnapshot,
     musicSnapshot,
+  );
+  const graphicsMode = useSyncExternalStore(
+    subscribeGraphics,
+    graphicsSnapshot,
+    graphicsSnapshot,
   );
   const { volume, muted } = music;
   const rulesToggleRef = useRef<HTMLButtonElement>(null);
@@ -486,6 +496,22 @@ export default function VoidChaserApp() {
                       setMusicVolume(Number(event.target.value));
                     }}
                   />
+                </div>
+              </div>
+
+              <div className="vc-pause-audio">
+                <span className="vc-modal-section-title">GRAPHICS</span>
+                <div className="vc-pause-audio-row">
+                  <span style={{ color: "#8a94a6", fontSize: "11px" }}>
+                    {graphicsMode === "low-power" ? "Low Power (No Bloom)" : "Standard (Bloom + 1.5x DPR)"}
+                  </span>
+                  <button
+                    type="button"
+                    className="vc-modal-btn"
+                    onClick={() => toggleGraphicsMode()}
+                  >
+                    {graphicsMode === "low-power" ? "LOW POWER" : "STANDARD"}
+                  </button>
                 </div>
               </div>
 

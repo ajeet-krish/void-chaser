@@ -87,8 +87,7 @@ const STYLES = `
   z-index: 6;
   width: 242px;
   padding: 10px 12px;
-  background: var(--jf-glass);
-  backdrop-filter: blur(10px);
+  background: rgba(5, 11, 24, 0.78);
   border: 1px solid var(--jf-line-soft);
   border-left: 2px solid var(--jf-cyan);
   border-radius: 2px;

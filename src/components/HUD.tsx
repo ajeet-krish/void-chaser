@@ -617,8 +617,7 @@ const STYLES = `
   align-items: center;
   gap: 2px;
   padding: 6px 10px;
-  background: rgba(5, 11, 24, 0.48);
-  backdrop-filter: blur(8px);
+  background: rgba(5, 11, 24, 0.74);
   border-top: 1px solid rgba(89, 224, 255, 0.22);
   border-bottom: 1px solid rgba(89, 224, 255, 0.14);
 }
@@ -829,6 +828,7 @@ export default function HUD() {
   const lastStageIndexRef = useRef(getStageState().index);
   const lastCalloutIdRef = useRef(0);
   const lastRunStateRef = useRef(live.state);
+  const lastIdleSigRef = useRef("");
   const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const calloutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startKeyupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -854,7 +854,11 @@ export default function HUD() {
       if (now - lastTick < REFRESH_MS) return;
       lastTick = now;
       const snap = snapshotOf(mainRunner());
-      setLive(snap);
+      const idleSig = `${snap.state}:${snap.score}:${snap.bestScore}:${snap.coins}:${snap.lastCalloutId}`;
+      if (snap.state === "flying" || idleSig !== lastIdleSigRef.current) {
+        lastIdleSigRef.current = idleSig;
+        setLive(snap);
+      }
 
       if (snap.state !== lastRunStateRef.current) {
         lastRunStateRef.current = snap.state;

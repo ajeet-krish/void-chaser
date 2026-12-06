@@ -11,11 +11,11 @@ import { mainRunner } from "../game/runner";
 import { STAGE_CATALOG, currentStage, getStageState, previousStage, stageProgress } from "../game/stages";
 import type { StageConfig } from "../game/types";
 
-const TEXTURE_WIDTH = 4096;
-const TEXTURE_HEIGHT = 2048;
+const TEXTURE_WIDTH = 2048;
+const TEXTURE_HEIGHT = 1024;
 const SPHERE_RADIUS = 12000;
-const SPHERE_WIDTH_SEGMENTS = 48;
-const SPHERE_HEIGHT_SEGMENTS = 32;
+const SPHERE_WIDTH_SEGMENTS = 32;
+const SPHERE_HEIGHT_SEGMENTS = 20;
 const SKY_DRIFT_RATE = 0.000008;
 
 const NEBULA_BLOB_COUNT = 52;
@@ -28,7 +28,7 @@ const NEBULA_ALPHA_SPAN = 0.08;
 
 const GALAXY_CENTER_X = 0.72;
 const GALAXY_CENTER_Y = 0.42;
-const GALAXY_DOT_COUNT = 4500;
+const GALAXY_DOT_COUNT = 2400;
 const GALAXY_ARM_COUNT = 2;
 const GALAXY_THETA_MAX = Math.PI * 4;
 const GALAXY_R_BASE = 8;
@@ -55,7 +55,7 @@ const TWIN_CLUSTER_SIGMA = 70;
 const TWIN_DOT_COUNT = 1000;
 const TWIN_SECONDARY_SCALE = 0.8;
 
-const STAR_COUNT = 2600;
+const STAR_COUNT = 1600;
 
 const STAR_WHITE_SHARE = 0.78;
 const STAR_BLUE_SHARE = 0.9;
@@ -462,42 +462,40 @@ const STAGE_IMAGE_SOURCES: ReadonlyArray<readonly [string, string]> = [
   ["event-horizon", "/images/stage-event.jpg"],
 ];
 
-const stageImages = new Map<string, HTMLImageElement | null>(
-  STAGE_IMAGE_SOURCES.map(
-    ([stageId]): readonly [string, HTMLImageElement | null] => [stageId, null]
-  )
-);
-
-let stageImageLoads: Promise<void>[] | null = null;
-let stageImagesRepainted = false;
+const STAGE_IMAGE_BY_ID = new Map<string, string>(STAGE_IMAGE_SOURCES);
+const stageImages = new Map<string, HTMLImageElement | null>();
+const stageImageLoading = new Set<string>();
+const STAGE_PREFETCH_LEAD = 250;
 
 /**
- * Kicks the mapped stage photo loads exactly once and returns their promises.
- * Keyed by stage id so catalog index shifts cannot misassign a photo.
- * Called from the component's useMemo rather than module scope because a
- * "use client" module still evaluates during SSR, where `Image` does not
- * exist; useMemo only runs client-side.
+ * Lazily fetches a single stage's photo and repaints only its cached canvas
+ * when loaded, avoiding upfront download and GPU upload of all 8 skies.
  */
-function kickStageImageLoads(): Promise<void>[] {
-  if (stageImageLoads) {
-    return stageImageLoads;
+function kickStageImageLoad(stage: StageConfig): void {
+  const src = STAGE_IMAGE_BY_ID.get(stage.id);
+  if (!src || stageImages.has(stage.id) || stageImageLoading.has(stage.id)) {
+    return;
   }
-  stageImageLoads = STAGE_IMAGE_SOURCES.map(
-    ([stageId, src]) =>
-      new Promise<void>((resolve) => {
-        const image = new Image();
-        image.onload = () => {
-          stageImages.set(stageId, image);
-          resolve();
-        };
-        image.onerror = () => {
-          stageImages.set(stageId, null);
-          resolve();
-        };
-        image.src = src;
-      })
-  );
-  return stageImageLoads;
+  if (typeof Image === "undefined") {
+    return;
+  }
+  stageImageLoading.add(stage.id);
+  const image = new Image();
+  image.onload = () => {
+    stageImageLoading.delete(stage.id);
+    stageImages.set(stage.id, image);
+    const cached = stageTextureCache.get(stage.id);
+    if (cached) {
+      const canvas = cached.image as HTMLCanvasElement;
+      paintStage(canvas, stage);
+      cached.needsUpdate = true;
+    }
+  };
+  image.onerror = () => {
+    stageImageLoading.delete(stage.id);
+    stageImages.set(stage.id, null);
+  };
+  image.src = src;
 }
 
 function drawStagePhoto(
@@ -568,7 +566,7 @@ function buildBackdropTexture(stage: StageConfig): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
-  texture.anisotropy = 16;
+  texture.anisotropy = 4;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.generateMipmaps = true;
@@ -576,48 +574,31 @@ function buildBackdropTexture(stage: StageConfig): THREE.CanvasTexture {
 }
 
 const stageTextureCache = new Map<string, THREE.CanvasTexture>();
+const keepTextureIds = new Set<string>();
 
-function stageTexture(stage: StageConfig): THREE.CanvasTexture {
+function ensureStageTexture(stage: StageConfig): THREE.CanvasTexture {
   const cached = stageTextureCache.get(stage.id);
   if (cached) {
     return cached;
   }
   const built = buildBackdropTexture(stage);
   stageTextureCache.set(stage.id, built);
+  kickStageImageLoad(stage);
   return built;
 }
 
-/**
- * Once all photo loads have settled, repaint every cached stage canvas in
- * place so photo-based skies appear without swapping texture objects or
- * material maps. Stages whose photo failed or that have no mapped photo
- * repaint procedural-only, identical to their initial build. Runs at most
- * once across remounts. Iterates the cache so index positions stay irrelevant.
- */
-function repaintCachedBackdrops(): void {
-  if (stageImagesRepainted) {
-    return;
-  }
-  stageImagesRepainted = true;
-  for (const [stageId, cached] of stageTextureCache) {
-    const stage = STAGE_CATALOG.find((entry) => entry.id === stageId);
-    if (!stage) {
-      continue;
+function pruneStageTextures(keepIds: Set<string>): void {
+  for (const [id, tex] of stageTextureCache) {
+    if (!keepIds.has(id)) {
+      tex.dispose();
+      stageTextureCache.delete(id);
     }
-    const canvas = cached.image as HTMLCanvasElement;
-    paintStage(canvas, stage);
-    cached.needsUpdate = true;
   }
 }
 
 export default function SpaceBackdrop() {
-  const textures = useMemo(() => {
-    const built = new Map<string, THREE.CanvasTexture>();
-    for (const stage of STAGE_CATALOG) {
-      built.set(stage.id, stageTexture(stage));
-    }
-    Promise.all(kickStageImageLoads()).then(repaintCachedBackdrops);
-    return built;
+  const initialTexture = useMemo(() => {
+    return ensureStageTexture(currentStage());
   }, []);
 
   const sphereGeometry = useMemo(
@@ -631,23 +612,22 @@ export default function SpaceBackdrop() {
   );
 
   const materials = useMemo(() => {
-    const fallback = textures.values().next().value ?? null;
     const curr = new THREE.MeshBasicMaterial({
-      map: textures.get(currentStage().id) ?? fallback,
+      map: initialTexture,
       side: THREE.BackSide,
       transparent: true,
       depthWrite: false,
       fog: false,
     });
     const prev = new THREE.MeshBasicMaterial({
-      map: textures.get(previousStage().id) ?? fallback,
+      map: initialTexture,
       side: THREE.BackSide,
       transparent: true,
       depthWrite: false,
       fog: false,
     });
     return { curr, prev };
-  }, [textures]);
+  }, [initialTexture]);
 
   const prevMesh = useRef<THREE.Mesh>(null);
   const lastCurrId = useRef<string | null>(null);
@@ -658,14 +638,20 @@ export default function SpaceBackdrop() {
     const progress = stageProgress();
     const currConfig = currentStage();
     const prevConfig = previousStage();
+    const nextConfig = STAGE_CATALOG[state.index + 1];
     const settled = state.prevIndex === state.index || progress >= 1;
+    const runner = mainRunner();
 
     if (lastCurrId.current !== currConfig.id) {
-      const next = textures.get(currConfig.id);
-      if (next) {
-        materials.curr.map = next;
-      }
+      materials.curr.map = ensureStageTexture(currConfig);
       lastCurrId.current = currConfig.id;
+    }
+
+    const prefetchNext =
+      nextConfig !== undefined &&
+      runner.distance >= nextConfig.milestoneDistance - STAGE_PREFETCH_LEAD;
+    if (prefetchNext && nextConfig) {
+      ensureStageTexture(nextConfig);
     }
 
     if (settled) {
@@ -673,12 +659,17 @@ export default function SpaceBackdrop() {
       if (prevMesh.current) {
         prevMesh.current.visible = false;
       }
+      if (stageTextureCache.size > (prefetchNext ? 2 : 1)) {
+        keepTextureIds.clear();
+        keepTextureIds.add(currConfig.id);
+        if (prefetchNext && nextConfig) {
+          keepTextureIds.add(nextConfig.id);
+        }
+        pruneStageTextures(keepTextureIds);
+      }
     } else {
       if (lastPrevId.current !== prevConfig.id) {
-        const next = textures.get(prevConfig.id);
-        if (next) {
-          materials.prev.map = next;
-        }
+        materials.prev.map = ensureStageTexture(prevConfig);
         lastPrevId.current = prevConfig.id;
       }
       if (prevMesh.current) {
@@ -690,7 +681,6 @@ export default function SpaceBackdrop() {
         : 0;
     }
 
-    const runner = mainRunner();
     const drift = runner.distance * SKY_DRIFT_RATE;
     if (Number.isFinite(drift)) {
       if (materials.curr.map) {

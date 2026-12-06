@@ -147,8 +147,14 @@ export default function Ship({ scale, active }: { scale?: number; active?: boole
   const url = `/models/${option.file}`;
 
   useEffect(() => {
-    for (const s of SHIP_FLEET) useGLTF.preload(`/models/${s.file}`);
-  }, []);
+    const idx = SHIP_FLEET.findIndex((s) => s.id === option.id);
+    if (idx >= 0) {
+      const prev = SHIP_FLEET[(idx - 1 + SHIP_FLEET.length) % SHIP_FLEET.length];
+      const next = SHIP_FLEET[(idx + 1) % SHIP_FLEET.length];
+      useGLTF.preload(`/models/${prev.file}`);
+      useGLTF.preload(`/models/${next.file}`);
+    }
+  }, [option.id]);
 
   return (
     <ShipModel
