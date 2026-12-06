@@ -80,7 +80,7 @@ export const BAKED_ANSWERS: AgentAnswer[] = [
     id: "q8-real-physics",
     intent: "physics",
     question: "Is the physics in Void Chaser real or is it a game trick?",
-    answers: ["Forward flight is arcade kinematics, not the RK4 integrator. The Rust WASM RK4 kernel is still in the codebase and you can check it with the game's verify_kernel tool, but it is not in the run loop. Obstacles come from seeded procedural generation with mulberry32, not a population model. Planets drifting past are decoration from the catalog, not ephemerides, and they never collide. Distance uses the arcade units-per-km conversion, so the numbers are not physical kilometers."],
+    answers: ["Forward flight is pure arcade kinematics, not an orbital mechanics solver. Obstacles and pickups come from deterministic seeded procedural generation with mulberry32 and provable passability invariants, tested with swept two-sphere collision. Planets drifting past are decorative visuals from the catalog and never collide. Distance uses the arcade units-per-km conversion (UNITS_PER_KM = 1), so the numbers are corridor units rather than physical kilometers."],
     sourceAgentId: "466",
     sourceModel: "claude-haiku-5-5",
     generatedAt: "2026-12-01",

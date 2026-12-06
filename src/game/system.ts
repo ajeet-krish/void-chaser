@@ -1,12 +1,8 @@
-// Void Chaser solar system catalog and TLE parser.
-// Orbital elements are J2000 mean values, positions are approximate for
-// display, not ephemeris grade.
+// Void Chaser decorative planet parade catalog and texture attribution manifest.
+// Used by PlanetParade and the MCP system catalog; not an ephemeris.
 
 import type {
   BodyDef,
-  DebrisFieldDef,
-  KeplerElements,
-  SatelliteRecord,
   TextureManifestEntry,
 } from "./types";
 
@@ -104,8 +100,7 @@ export const TEXTURE_MANIFEST: TextureManifestEntry[] = [
   },
 ];
 
-// Orbital elements are J2000 mean values, positions are approximate for
-// display, not ephemeris grade.
+// Decorative planet catalog for PlanetParade flybys.
 export const BODIES: BodyDef[] = [
   {
     id: "sun",
@@ -113,7 +108,6 @@ export const BODIES: BodyDef[] = [
     kind: "star",
     radiusKm: 696340,
     muKm3s2: 1.32712440018e11,
-    orbit: null,
     rotationPeriodS: 2200000,
     axialTiltDeg: 7.25,
     textureKey: "sun",
@@ -130,15 +124,6 @@ export const BODIES: BodyDef[] = [
     kind: "planet",
     radiusKm: 2439.7,
     muKm3s2: 22031.8,
-    orbit: {
-      aKm: 57910000,
-      e: 0.2056,
-      iDeg: 7.005,
-      raanDeg: 48.331,
-      argPeriDeg: 29.124,
-      meanAnomalyDeg: 174.796,
-      epochS: 946728000,
-    },
     rotationPeriodS: 5067000,
     axialTiltDeg: 0.03,
     textureKey: "mercury",
@@ -160,15 +145,6 @@ export const BODIES: BodyDef[] = [
     kind: "planet",
     radiusKm: 6051.8,
     muKm3s2: 324858.6,
-    orbit: {
-      aKm: 108200000,
-      e: 0.0068,
-      iDeg: 3.395,
-      raanDeg: 76.68,
-      argPeriDeg: 54.884,
-      meanAnomalyDeg: 50.115,
-      epochS: 946728000,
-    },
     rotationPeriodS: -2430000,
     axialTiltDeg: 177.4,
     textureKey: "venus",
@@ -185,15 +161,6 @@ export const BODIES: BodyDef[] = [
     kind: "planet",
     radiusKm: 6371,
     muKm3s2: 398600.4418,
-    orbit: {
-      aKm: 149600000,
-      e: 0.0167,
-      iDeg: 0,
-      raanDeg: 0,
-      argPeriDeg: 102.947,
-      meanAnomalyDeg: 357.517,
-      epochS: 946728000,
-    },
     rotationPeriodS: 86164,
     axialTiltDeg: 23.44,
     textureKey: "earth",
@@ -210,15 +177,6 @@ export const BODIES: BodyDef[] = [
     kind: "moon",
     radiusKm: 1737.4,
     muKm3s2: 4902.8,
-    orbit: {
-      aKm: 384400,
-      e: 0.0549,
-      iDeg: 5.145,
-      raanDeg: 125.08,
-      argPeriDeg: 318.15,
-      meanAnomalyDeg: 135.272,
-      epochS: 946728000,
-    },
     rotationPeriodS: 2360591,
     axialTiltDeg: 6.68,
     textureKey: "moon",
@@ -235,15 +193,6 @@ export const BODIES: BodyDef[] = [
     kind: "planet",
     radiusKm: 3389.5,
     muKm3s2: 42828.3,
-    orbit: {
-      aKm: 227900000,
-      e: 0.0934,
-      iDeg: 1.85,
-      raanDeg: 49.558,
-      argPeriDeg: 286.502,
-      meanAnomalyDeg: 19.373,
-      epochS: 946728000,
-    },
     rotationPeriodS: 88643,
     axialTiltDeg: 25.19,
     textureKey: "mars",
@@ -260,15 +209,6 @@ export const BODIES: BodyDef[] = [
     kind: "planet",
     radiusKm: 69911,
     muKm3s2: 1.26686534e8,
-    orbit: {
-      aKm: 778600000,
-      e: 0.0489,
-      iDeg: 1.303,
-      raanDeg: 100.464,
-      argPeriDeg: 273.867,
-      meanAnomalyDeg: 20.02,
-      epochS: 946728000,
-    },
     rotationPeriodS: 35730,
     axialTiltDeg: 3.13,
     textureKey: "jupiter",
@@ -290,15 +230,6 @@ export const BODIES: BodyDef[] = [
     kind: "planet",
     radiusKm: 58232,
     muKm3s2: 3.7931187e7,
-    orbit: {
-      aKm: 1433500000,
-      e: 0.0565,
-      iDeg: 2.489,
-      raanDeg: 113.665,
-      argPeriDeg: 339.392,
-      meanAnomalyDeg: 317.02,
-      epochS: 946728000,
-    },
     rotationPeriodS: 37026,
     axialTiltDeg: 26.73,
     textureKey: "saturn",
@@ -316,88 +247,6 @@ export const BODIES: BodyDef[] = [
     license: "CC BY 4.0",
   },
 ];
-
-export const DEBRIS_FIELDS: DebrisFieldDef[] = [
-  {
-    id: "leo-cosmos",
-    name: "Cosmos 1408 debris",
-    count: 900,
-    seed: 1408,
-    altitudeKm: [780, 850],
-    inclinationDeg: 74,
-    color: "#ffb86c",
-  },
-  {
-    id: "leo-fengyun",
-    name: "Fengyun 1C debris",
-    count: 1200,
-    seed: 1999,
-    altitudeKm: [750, 900],
-    inclinationDeg: 98.7,
-    color: "#bd93f9",
-  },
-  {
-    id: "leo-iridium",
-    name: "Iridium 33 debris",
-    count: 400,
-    seed: 33,
-    altitudeKm: [760, 790],
-    inclinationDeg: 86.4,
-    color: "#8be9fd",
-  },
-];
-
-export const TLE_SOURCES: string[] = [
-  "/data/stations.tle",
-  "/data/visual.tle",
-  "/data/iridium-33-debris.tle",
-  "/data/fengyun-1c-debris.tle",
-];
-
-export function parseTLE(
-  text: string,
-  group: string = "catalog",
-): SatelliteRecord[] {
-  const lines = text.split("\n").map((line) => line.trim());
-  const records: SatelliteRecord[] = [];
-
-  for (let i = 0; i < lines.length - 1; i++) {
-    const line1 = lines[i];
-    if (!line1.startsWith("1 ")) {
-      continue;
-    }
-    const line2 = lines[i + 1];
-    if (!line2 || !line2.startsWith("2 ")) {
-      continue;
-    }
-
-    let name = "";
-    for (let j = i - 1; j >= 0; j--) {
-      if (lines[j].length > 0) {
-        name = lines[j];
-        break;
-      }
-    }
-
-    const noradId = Number(line1.slice(2, 7));
-    if (!Number.isFinite(noradId)) {
-      continue;
-    }
-
-    records.push({
-      id: String(noradId),
-      name,
-      noradId,
-      group,
-      epoch: line1.slice(18, 32).trim(),
-      line1,
-      line2,
-    });
-    i++;
-  }
-
-  return records;
-}
 
 export function getBody(id: string): BodyDef | undefined {
   const lowered = id.toLowerCase();

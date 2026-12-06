@@ -19,31 +19,23 @@ const TEARDOWN_PORT_WAIT_MS = 1000;
 const SIGKILL_DELAY_MS = 5000;
 const FINAL_KILL_WAIT_MS = 2000;
 const OUTPUT_TAIL_CHARS = 1200;
-const MIN_TOOL_COUNT = 8;
+const MIN_TOOL_COUNT = 6;
 
 const REQUIRED_TOOL_NAMES = [
   "get_manifest",
-  "get_limits",
-  "get_demo_config",
-  "verify_kernel",
   "get_system_catalog",
   "get_director",
   "get_honesty",
   "get_texture_credits",
+  "get_leaderboard",
 ];
 
-const NEW_DECLARATIONS = [
+const HONESTY_DECLARATIONS = [
   "arcade kinematic forward flight",
   "seeded procedural generation with mulberry32",
   "decorative parade round-robinned",
   "UNITS_PER_KM",
-  "unlinked from the endless mode render loop",
-];
-
-const PRE_EXISTING_DECLARATIONS = [
   "mission planning",
-  "logarithmic distance compression",
-  "point mass bodies",
 ];
 
 const pendingTimers = new Set();
@@ -176,7 +168,7 @@ async function runChecks() {
   const honestyErrorText = rpcErrorText(honestyBody);
   const honestyRaw = JSON.stringify(honestyBody);
 
-  for (const declaration of NEW_DECLARATIONS) {
+  for (const declaration of HONESTY_DECLARATIONS) {
     const found = honestyErrorText === null && honestyRaw.includes(declaration);
     reportCheck(
       `get_honesty declares "${declaration}"`,
@@ -185,28 +177,22 @@ async function runChecks() {
     );
   }
 
-  for (const declaration of PRE_EXISTING_DECLARATIONS) {
-    const found = honestyErrorText === null && honestyRaw.includes(declaration);
-    reportCheck(
-      `get_honesty retains "${declaration}"`,
-      found,
-      honestyErrorText === null ? (found ? "found" : "missing") : honestyErrorText
-    );
-  }
-
-  const kernelBody = await rpc("tools/call", { name: "verify_kernel", arguments: {} });
-  const kernelErrorText = rpcErrorText(kernelBody);
-  const kernelHasResult = Boolean(kernelBody && kernelBody.result !== undefined && kernelBody.result !== null);
-  const allPassedMatch = extractText(kernelBody).match(/"allPassed":\s*(true|false)/);
-  const kernelObserved = kernelErrorText !== null
-    ? kernelErrorText
-    : kernelHasResult
-      ? `result present${allPassedMatch ? `, allPassed=${allPassedMatch[1]}` : ""}`
-      : "no result in response";
+  const manifestBody = await rpc("tools/call", { name: "get_manifest", arguments: {} });
+  const manifestErrorText = rpcErrorText(manifestBody);
+  const manifestText = extractText(manifestBody);
   reportCheck(
-    "verify_kernel returns a result without error",
-    kernelErrorText === null && kernelHasResult,
-    kernelObserved
+    "get_manifest returns void-chaser manifest",
+    manifestErrorText === null && manifestText.includes("void-chaser"),
+    manifestErrorText === null ? (manifestText.includes("void-chaser") ? "found" : "missing") : manifestErrorText
+  );
+
+  const boardBody = await rpc("tools/call", { name: "get_leaderboard", arguments: {} });
+  const boardErrorText = rpcErrorText(boardBody);
+  const boardHasResult = Boolean(boardBody && boardBody.result !== undefined && boardBody.result !== null);
+  reportCheck(
+    "get_leaderboard returns a result without error",
+    boardErrorText === null && boardHasResult,
+    boardErrorText === null ? (boardHasResult ? "result present" : "no result") : boardErrorText
   );
 }
 

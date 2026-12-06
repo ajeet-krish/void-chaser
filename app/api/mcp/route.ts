@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { DEFAULT_CFG, PRESETS } from "../../../src/lib/presets";
-import { runAnalyticChecks } from "../../../src/lib/verify-ts";
-import { BODIES, DEBRIS_FIELDS, TEXTURE_MANIFEST, TLE_SOURCES } from "../../../src/game/system";
+import { BODIES, TEXTURE_MANIFEST } from "../../../src/game/system";
 import { BAKED_ANSWERS, DIRECTOR_META, MISSION_CARD } from "../../../src/game/director-data";
 import { BOUNTY_POOL } from "../../../src/game/bounties";
 import { readGlobalLeaderboard } from "../../../src/lib/leaderboard-store";
@@ -16,29 +14,8 @@ const CORS_HEADERS: Record<string, string> = {
   "Mcp-Session-Id": "void-chaser-static",
 };
 
-const SERVER_INFO = { name: "void-chaser", version: "0.2.0" };
+const SERVER_INFO = { name: "void-chaser", version: "0.3.0" };
 const PROTOCOL_VERSION = "2025-06-18";
-
-const HONESTY_TEXT = [
-  "2D model shown in 3D",
-  "point-mass Earth",
-  "prescribed Moon on a fixed circular path",
-  "log-compressed transfer zone beyond Earth orbit",
-  "Mars is a direction marker only, not a modeled destination",
-  "single continuous burn, no multi-burn mission plan",
-  "highly elliptical orbit after launch",
-];
-
-const HONESTY_LINES = [
-  "This is a 2D model shown in 3D.",
-  "Earth is a point mass; there is no oblateness, no third-body Earth-Moon coupling, and no perturbations.",
-  "The Moon follows a prescribed circular path and is not integrated as a body.",
-  "Distances beyond Earth orbit are log-compressed in the scene.",
-  "Mars is a direction marker only and is not a modeled destination.",
-  "The rocket performs a single continuous burn.",
-  "The orbit after launch is highly elliptical.",
-  "Not for mission planning.",
-];
 
 interface ToolSpec {
   name: string;
@@ -54,30 +31,13 @@ const TOOLS: ToolSpec[] = [
   {
     name: "get_manifest",
     description:
-      "Return the artifact manifest: name, live purpose, file inventory groups, kernel info, and demo config.",
-    inputSchema: emptySchema(),
-  },
-  {
-    name: "get_limits",
-    description:
-      "Return the structured model limits derived from the presets plus static honesty text about what the simulation does not model.",
-    inputSchema: emptySchema(),
-  },
-  {
-    name: "get_demo_config",
-    description: "Return the PRESETS and DEFAULT_CFG mission configurations used by the live demo.",
-    inputSchema: emptySchema(),
-  },
-  {
-    name: "verify_kernel",
-    description:
-      "Run deterministic analytic checks (circular orbit, escape velocity, energy conservation) in TypeScript mirroring the Rust kernel tests, and return the results with an allPassed flag.",
+      "Return the Void Chaser manifest: name, live purpose, file inventory groups, and simulation summary.",
     inputSchema: emptySchema(),
   },
   {
     name: "get_system_catalog",
     description:
-      "Return the Void Chaser solar system body catalog, debris fields, texture credits and pinned TLE sources.",
+      "Return the decorative planet parade body catalog used by PlanetParade.",
     inputSchema: emptySchema(),
   },
   {
@@ -117,14 +77,26 @@ function buildManifest(): unknown {
       {
         group: "UI components",
         path: "src/components",
-        files: ["VoidChaserApp.tsx", "HUD.tsx", "FlightDirector.tsx", "InfoModal.tsx"],
+        files: [
+          "VoidChaserApp.tsx",
+          "HUD.tsx",
+          "FlightDirector.tsx",
+          "InfoModal.tsx",
+          "LeaderboardModal.tsx",
+        ],
       },
       {
         group: "3D scene",
         path: "src/scene",
         files: [
-          "SolarSystemCanvas.tsx", "EndlessRig.tsx", "ObstacleStream.tsx", "CorridorEdges.tsx",
-          "DustStreaks.tsx", "SpaceBackdrop.tsx", "PlanetParade.tsx", "Ship.tsx",
+          "SolarSystemCanvas.tsx",
+          "EndlessRig.tsx",
+          "ObstacleStream.tsx",
+          "CorridorEdges.tsx",
+          "DustStreaks.tsx",
+          "SpaceBackdrop.tsx",
+          "PlanetParade.tsx",
+          "Ship.tsx",
           "AstronautParade.tsx",
         ],
       },
@@ -132,33 +104,33 @@ function buildManifest(): unknown {
         group: "game logic",
         path: "src/game",
         files: [
-          "runner.ts", "stream.ts", "collision.ts", "stages.ts", "run-stats.ts",
-          "leaderboard.ts", "pause.ts", "score.ts", "store.ts", "system.ts",
-          "director-data.ts", "types.ts", "ship-select.ts", "audio.ts",
-          "sfx.ts", "bounties.ts", "debrief.ts",
+          "runner.ts",
+          "stream.ts",
+          "collision.ts",
+          "stages.ts",
+          "run-stats.ts",
+          "leaderboard.ts",
+          "pause.ts",
+          "score.ts",
+          "system.ts",
+          "director-data.ts",
+          "types.ts",
+          "ship-select.ts",
+          "audio.ts",
+          "sfx.ts",
+          "bounties.ts",
+          "debrief.ts",
         ],
       },
       {
         group: "shared lib",
         path: "src/lib",
         files: [
-          "presets.ts", "verify-ts.ts", "model-geometries.ts", "texture-manager.ts",
-          "textures.ts", "asset-loader.ts", "types.ts",
-        ],
-      },
-      {
-        group: "Rust kernel source",
-        path: "wasm-src",
-        files: [
-          "Cargo.toml",
-          "src/lib.rs",
-          "src/physics/constants.rs",
-          "src/physics/forces.rs",
-          "src/physics/integrator.rs",
-          "src/physics/mission.rs",
-          "src/physics/state.rs",
-          "src/physics/verdict.rs",
-          "src/tests/verification.rs",
+          "leaderboard-store.ts",
+          "model-geometries.ts",
+          "texture-manager.ts",
+          "textures.ts",
+          "asset-loader.ts",
         ],
       },
       {
@@ -170,24 +142,46 @@ function buildManifest(): unknown {
         group: "public models",
         path: "public/models",
         files: [
-          "asteroid-rock.glb", "satellite-dish.glb", "debris-panel.glb",
-          "coin-crystal.glb", "planet-1.glb", "planet-2.glb",
-          "planet-3.glb", "planet-4.glb", "planet-5.glb", "planet-6.glb",
-          "planet-7.glb", "planet-8.glb", "planet-9.glb",
-          "planet-10.glb", "planet-11.glb",
-          "ship-frog.glb", "ship-redpanda.glb", "ship-flamingo.glb",
-          "ship-bee.glb", "ship-liz.glb", "ship-liz-2.glb", "ship-xwing.glb",
-          "astronaut-frog.glb", "astronaut-redpanda.glb",
-          "astronaut-flamingo.glb", "astronaut-bee.glb",
+          "asteroid-rock.glb",
+          "satellite-dish.glb",
+          "debris-panel.glb",
+          "coin-crystal.glb",
+          "planet-1.glb",
+          "planet-2.glb",
+          "planet-3.glb",
+          "planet-4.glb",
+          "planet-5.glb",
+          "planet-6.glb",
+          "planet-7.glb",
+          "planet-8.glb",
+          "planet-9.glb",
+          "planet-10.glb",
+          "planet-11.glb",
+          "ship-frog.glb",
+          "ship-redpanda.glb",
+          "ship-flamingo.glb",
+          "ship-bee.glb",
+          "ship-liz.glb",
+          "ship-liz-2.glb",
+          "ship-xwing.glb",
+          "astronaut-frog.glb",
+          "astronaut-redpanda.glb",
+          "astronaut-flamingo.glb",
+          "astronaut-bee.glb",
         ],
       },
       {
         group: "public images",
         path: "public/images",
         files: [
-          "stage-violet.jpg", "stage-emerald.jpg", "stage-ember.jpg",
-          "stage-amber.jpg", "stage-ice.jpg", "stage-rose.jpg",
-          "stage-silver.jpg", "stage-event.jpg",
+          "stage-violet.jpg",
+          "stage-emerald.jpg",
+          "stage-ember.jpg",
+          "stage-amber.jpg",
+          "stage-ice.jpg",
+          "stage-rose.jpg",
+          "stage-silver.jpg",
+          "stage-event.jpg",
         ],
       },
       {
@@ -196,73 +190,21 @@ function buildManifest(): unknown {
         files: ["monume-cyberpunk-603951.mp3"],
       },
     ],
-    kernel: {
-      language: "Rust",
-      crate: "launch-lab",
-      version: "0.1.0",
-      build: "wasm-bindgen cdylib compiled to WebAssembly for the crate; the WASM/JS bundle is not embedded in the app, Rust source is retained in wasm-src/ for verification, verify_kernel executes the src/lib/verify-ts.ts analytic mirror",
-      entrypoints: ["run_mission_wasm(cfg)", "verify()"],
-      integrator: "classical fourth order Runge-Kutta with fixed step",
-      forces: [
-        "point-mass Earth gravity",
-        "prescribed circular Moon",
-        "exponential atmosphere drag",
-        "textbook thrust with staging",
-      ],
-      serverSideMirror: "src/lib/verify-ts.ts re implements the analytic checks in TypeScript so this API can report real results without WASM",
+    simulation: {
+      language: "TypeScript",
+      flightModel: "pure-TS arcade kinematic corridor flight",
+      streamGenerator: "seeded procedural generation with mulberry32 and passability invariants",
+      collision: "swept two-sphere frame collision over active obstacle prefix",
+      stages: 8,
+      ships: 7,
     },
-    demoConfig: {
-      defaultCfg: DEFAULT_CFG,
-      presets: PRESETS,
-      cfgFields: ["dest", "thrustKn", "propKg", "angleDeg", "staging"],
-    },
-  };
-}
-
-function buildLimits(): unknown {
-  const entries = Object.entries(PRESETS);
-  const thrusts = entries.map(([, cfg]) => cfg[1]);
-  const props = entries.map(([, cfg]) => cfg[2]);
-  const angles = entries.map(([, cfg]) => cfg[3]);
-  return {
-    source: "src/lib/presets.ts",
-    presetCount: entries.length,
-    destinations: ["Reach orbit", "To the Moon", "Escape Earth", "Deep space"],
-    presetRanges: {
-      thrustKn: { min: Math.min(...thrusts), max: Math.max(...thrusts) },
-      propKg: { min: Math.min(...props), max: Math.max(...props) },
-      angleDeg: { min: Math.min(...angles), max: Math.max(...angles) },
-    },
-    defaultCfg: DEFAULT_CFG,
-    honestyKeywords: HONESTY_TEXT,
-    honesty: HONESTY_LINES,
-  };
-}
-
-function buildDemoConfig(): unknown {
-  return {
-    presets: PRESETS,
-    defaultCfg: DEFAULT_CFG,
-    cfgFields: ["dest", "thrustKn", "propKg", "angleDeg", "staging"],
-    destinations: ["Reach orbit", "To the Moon", "Escape Earth", "Deep space"],
-  };
-}
-
-function buildVerifyKernel(): unknown {
-  const results = runAnalyticChecks();
-  return {
-    results,
-    allPassed: results.every((r) => r.passed),
-    runtime: "typescript analytic mirror of wasm-src/src/tests/verification.rs",
   };
 }
 
 function buildSystemCatalog(): unknown {
   return {
     bodies: BODIES,
-    debrisFields: DEBRIS_FIELDS,
-    tleSources: TLE_SOURCES,
-    note: "Orbital elements are J2000 mean values for display, not ephemeris grade.",
+    note: "Decorative planet parade catalog used by PlanetParade; not an ephemeris.",
   };
 }
 
@@ -285,24 +227,19 @@ function buildDirector(): unknown {
 function buildHonesty(): unknown {
   return {
     real: [
-      "Rust WASM RK4 kernel",
-      "Earth mu 398600.4418 and radius 6371 km",
-      "real CelesTrak TLE sets",
-      "SGP4 satellite propagation",
+      "seeded procedural generation with mulberry32 and provable passability invariants",
+      "swept two-sphere frame collision over pooled obstacle records",
+      "7 selectable ships with distinct gameplay trait modifiers",
+      "server JSON and localStorage Global Top 10 arcade leaderboard",
+      "procedural Web Audio API sound effects and soundtrack controls",
     ],
     staged: [
-      "logarithmic distance compression",
-      "warp is time compression along a computed arc",
-      "point mass bodies",
-      "procedural debris clouds",
-      "pre generated Flight Director answers",
-      "The endless runner uses arcade kinematic forward flight; the Rust/WASM RK4 kernel is retained and verifiable through verify_kernel but is not integrated in the run loop.",
-      "Obstacle, crystal and boost placement is seeded procedural generation with mulberry32, not a real population model.",
+      "The endless runner uses arcade kinematic forward flight, not orbital mechanics.",
       "Planets passed during a run are a decorative parade round-robinned from the body catalog; they are not ephemerides and never collide with the ship.",
       "Run distance uses the declared arcade conversion UNITS_PER_KM from src/game/runner.ts; corridor coordinates are scene units, not physical kilometers.",
-      "Catalog satellites and debris remain available through get_system_catalog; their in-scene instanced fields were unlinked from the endless mode render loop.",
+      "Flight Director Q&A uses a pre generated Santai agent 466 / KB 835 corpus paired with local telemetry analysis so no runtime API key is required.",
     ],
-    notFor: ["mission planning"],
+    notFor: ["mission planning", "ephemeris prediction"],
   };
 }
 
@@ -338,15 +275,6 @@ async function handleToolCall(id: unknown, params: Record<string, unknown>): Pro
   switch (name) {
     case "get_manifest":
       payload = buildManifest();
-      break;
-    case "get_limits":
-      payload = buildLimits();
-      break;
-    case "get_demo_config":
-      payload = buildDemoConfig();
-      break;
-    case "verify_kernel":
-      payload = buildVerifyKernel();
       break;
     case "get_system_catalog":
       payload = buildSystemCatalog();

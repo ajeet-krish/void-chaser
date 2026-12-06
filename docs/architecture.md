@@ -1,58 +1,58 @@
 # Architecture
 
-Last updated: 2026-12-01
+Last updated: 2026-12-06
 
 ## Current state
 
-Endless auto-forward runner (Subway Surfers in space) built on the solar-system asset base. This file is a per-phase snapshot.
+Void Chaser: zero-install 3D endless arcade space dash (Subway Surfers in space) with 8 galaxies to 20,000 km, 7 selectable ships with unique traits, procedural Web Audio SFX, a live holographic Flight Director with bounties and tactical debriefs, and a Global Top 10 arcade leaderboard. All legacy orbital mechanics and Rust/WASM files have been removed. This file is a per-phase snapshot.
 
 ## Component map
 
-- src/game/runner.ts: pure kinematics (stepRunner, crash, restart, collectCoin, collectShield, applySlowmo, collectRepair, applyHit, absorbHit) plus the mainRunner lazy singleton.
-- src/game/stream.ts: seeded pooled obstacle and pickup stream (mulberry32) with fairness invariants: passability, spacing, deterministic replay.
-- src/game/collision.ts: two-sphere swept collision over the frame motion, consuming only the activeCount prefix.
-- src/game/score.ts: scoreFor (floor(distance) + 10 * coins) and monotonic finite-guarded localStorage best.
-- src/game/types.ts: sole shared-shape authority for the whole codebase.
-- src/game/pause.ts: pause store shared by the rig (freezes the sim) and the shell (renders the menu).
-- src/game/leaderboard.ts: device-local arcade top 10 with a session-memory fallback when storage is missing or corrupt.
-- src/scene/EndlessRig.tsx: keyboard input, start gate, crash/collect dispatch, camera, FOV ramp and trauma shake.
-- src/scene/ObstacleStream.tsx: seven-kind instanced renderer (asteroid, satellite, debris hostiles; coin, shield, slowmo, repair pickups) plus three inverted-hull outline meshes over pooled records.
-- src/scene/DustStreaks.tsx: camera-local speed dust, single LineSegments draw, zero per-frame allocation.
-- src/scene/PlanetParade.tsx: decorative planet flybys round-robinned from the body catalog, never collide.
-- src/scene/SolarSystemCanvas.tsx: single R3F canvas shell, lights, vignette, runner wiring.
-- src/components/HUD.tsx: instrument strip, title screen and game over card, 10 Hz throttled snapshot.
-- src/components/VoidChaserApp.tsx: app shell plus Console toggle.
-- src/lib/texture-manager.ts: shared photo texture singleton over the reviewed TextureManager.
-- tools/mcp-smoke.mjs: 12-check MCP regression over a production build.
+- `src/game/runner.ts`: pure kinematics (`stepRunner`, `crash`, `restart`, `collectCoin`, `collectShield`, `applySlowmo`, `collectRepair`, `applyHit`, `absorbHit`, `registerNearMiss`) plus the `mainRunner` lazy singleton.
+- `src/game/stream.ts`: seeded pooled obstacle and pickup stream (`mulberry32`) with fairness invariants: passability, spacing, deterministic replay.
+- `src/game/collision.ts`: two-sphere swept collision over the frame motion, consuming only the `activeCount` prefix.
+- `src/game/score.ts`: `scoreFor` (`floor(distance) + 10 * coins + bonusScore`) and monotonic finite-guarded `localStorage` best.
+- `src/game/ship-select.ts`: 7 selectable vessels (`SHIP_FLEET`) with signature gameplay traits and `localStorage` persistence.
+- `src/game/bounties.ts`: 3 live-tracked Flight Director bounties per run.
+- `src/game/debrief.ts`: post-run S/A/B/C tactical debrief generator.
+- `src/game/audio.ts` & `src/game/sfx.ts`: soundtrack player with mute/volume persistence and procedural Web Audio SFX synthesizer.
+- `src/game/leaderboard.ts` & `src/lib/leaderboard-store.ts`: Global Top 10 leaderboard client + server JSON persistence with `localStorage` fallback.
+- `src/game/system.ts`: decorative `BODIES` catalog for `PlanetParade` and `TEXTURE_MANIFEST` (CC BY 4.0 credits).
+- `src/game/types.ts`: sole shared-shape authority for the whole codebase.
+- `src/game/pause.ts`: pause store shared by the rig (freezes the sim) and the shell (renders the pause/settings modal).
+- `src/scene/EndlessRig.tsx`: keyboard input, start gate, crash/collect/near-miss dispatch, camera, FOV ramp, and trauma shake.
+- `src/scene/ObstacleStream.tsx`: seven-kind instanced renderer (asteroid, satellite, debris hostiles; coin, shield, slowmo, repair pickups) plus three inverted-hull outline meshes over pooled records.
+- `src/scene/DustStreaks.tsx`: camera-local speed dust, single `LineSegments` draw, zero per-frame allocation.
+- `src/scene/PlanetParade.tsx` & `src/scene/AstronautParade.tsx`: decorative planet and astronaut flybys, never collide.
+- `src/scene/SpaceBackdrop.tsx`: 8-galaxy 4096px skyboxes with Hubble photo skies and warp transitions.
+- `src/scene/Ship.tsx`: GLB vessel renderer with drag-to-inspect on title screen and i-frame outline flash.
+- `src/scene/SolarSystemCanvas.tsx`: single R3F canvas shell, lights, post-processing bloom/tone mapping/vignette.
+- `src/components/HUD.tsx`: instrument strip, title screen (Top 5 preview + ship picker), and game over card.
+- `src/components/FlightDirector.tsx`: bottom-left live bounties visor + expandable holographic Debrief/Bounties/Comms overlay.
+- `src/components/LeaderboardModal.tsx`: dedicated top-right Global Top 10 leaderboard modal.
+- `src/components/InfoModal.tsx`: project brief, features, simulation boundaries, and texture credits modal.
+- `src/components/VoidChaserApp.tsx`: app shell, top-right quickbar, and unified holographic Rules and Pause/Settings modals.
+- `src/lib/texture-manager.ts`: shared photo texture singleton over `TextureManager`.
+- `app/api/mcp/route.ts` & `tools/mcp-smoke.mjs`: 6-tool MCP endpoint (`get_manifest`, `get_system_catalog`, `get_director`, `get_honesty`, `get_texture_credits`, `get_leaderboard`) and production smoke check.
 
 ## Data flow
 
-Keyboard to EndlessRig intent to stepRunner to stream advance to swept collision sweep to dispatch (crash or collect) to HUD at 10 Hz. Score recomputes inside the step from distance and coins; best score saves only on the crashed transition.
-
-## What survived the pivot
-
-- Rust/WASM RK4: retained as the honesty anchor, verify_kernel green, off the hot path of the run loop.
-- Log-warp scale and floating origin: retained for SceneGraph planets; run distance converts corridor units with the declared UNITS_PER_KM from src/game/runner.ts.
-- MCP bridge: 8 tools on protocol 2025-06-18, honesty extended with 5 endless declarations, declarations never removed.
-- Two-lane rule: catalog data stays authoritative through get_system_catalog; in-scene satellite and debris fields are unlinked from the endless render loop.
-- Photo textures: shared singleton, bundled CC BY 4.0 set with automatic credits.
+Keyboard to `EndlessRig` intent to `stepRunner` to stream advance to swept collision sweep to dispatch (crash, collect, or near-miss) to `HUD` at 10 Hz and `FlightDirector` bounties/debrief. Score recomputes inside the step from distance, crystals, and bonus points; best score saves on the crashed transition.
 
 ## Testing gates
 
 - `npx tsc --noEmit` must pass before a phase closes.
-- `npx vitest run`: 40 tests across 4 suites (runner, stream, collision, score).
+- `npx vitest run`: unit tests across `src/game/*.test.ts`.
 - `npm run build`: production build must succeed.
-- `npm run smoke`: 12 MCP checks (server reachable, tool list, 5 new declarations, 3 retained declarations, verify_kernel).
+- `npm run smoke`: MCP regression checks over a production build (`get_manifest`, `get_honesty`, `get_leaderboard`, 6-tool list).
 
 ## Hardening notes
 
-- HB-004: this file is rewritten as a snapshot at each phase boundary, docs/decisions.md is append only.
-- HB-008: shared shapes live only in src/game/types.ts.
-- HB-016: activeCount prefix rule, every consumer reads live stream records only through [0, activeCount).
-- HB-017: legacy handler sweep, old free-flight keyboard handlers and store mutation paths removed from the shell.
-- HB-018: disk-verified claims, implementer claims are grep-verified against files on disk before review.
+- HB-004: this file is rewritten as a snapshot at each phase boundary; `docs/decisions.md` is append-only.
+- HB-008: shared shapes live only in `src/game/types.ts`.
+- HB-016: `activeCount` prefix rule; every consumer reads live stream records only through `[0, activeCount)`.
 - HB-003: type check must pass before a phase closes.
 
 ## Brand
 
-Game branded Void Chaser (formerly Starfarer); GitHub repo void-chaser. Internal legacy keys (starfarer:bestScore, starfarer:discoveries) intentionally unchanged to preserve saved data.
+Game branded Void Chaser (formerly Starfarer); GitHub repo `void-chaser`. Internal legacy keys (`starfarer:bestScore`, `void-chaser:leaderboard`, `voidchaser:ship`) intentionally unchanged to preserve saved data.

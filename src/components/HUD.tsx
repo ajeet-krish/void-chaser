@@ -1050,7 +1050,7 @@ export default function HUD() {
             {previewBoard.length > 0 && (
               <div className="hud-title-board">
                 <div className="hud-micro">
-                  TOP 10
+                  TOP 5
                   <span className="hud-board-source">{boardSource === "global" ? "GLOBAL" : "LOCAL"}</span>
                 </div>
                 <div className="hud-board-rows">

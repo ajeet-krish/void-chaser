@@ -4,7 +4,6 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, Stars } from "@react-three/drei";
 import { EffectComposer, Bloom, ToneMapping } from "@react-three/postprocessing";
 import { ToneMappingMode, VignetteEffect } from "postprocessing";
-import { tickGame } from "../game/store";
 import { mainRunner, RUNNER_TUNING } from "../game/runner";
 import EndlessRig from "./EndlessRig";
 import ObstacleStream from "./ObstacleStream";
@@ -13,13 +12,6 @@ import DustStreaks from "./DustStreaks";
 import SpaceBackdrop from "./SpaceBackdrop";
 import PlanetParade from "./PlanetParade";
 import AstronautParade from "./AstronautParade";
-
-function Clock() {
-  useFrame((_, delta) => {
-    tickGame(delta);
-  });
-  return null;
-}
 
 function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -66,7 +58,6 @@ export default function SolarSystemCanvas({
       <hemisphereLight args={["#cce8ff", "#383058", 0.9]} />
       <directionalLight position={[200, 120, 160]} intensity={2.2} />
       <Stars radius={400} depth={60} count={6000} factor={2} fade speed={0.2} />
-      <Clock />
       <EndlessRig />
       <ObstacleStream />
       <CorridorEdges />

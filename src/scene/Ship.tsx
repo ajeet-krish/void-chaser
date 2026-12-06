@@ -3,7 +3,6 @@ import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import { useGame } from "../game/store";
 import { mainRunner } from "../game/runner";
 import {
   SHIP_FLEET,
@@ -24,7 +23,6 @@ export function ShipModel({
   option: ShipOption;
 }) {
   const { scene } = useGLTF(url);
-  const throttle = useGame().ship.throttle;
   const { ship, outline } = useMemo(() => {
     const cloned = scene.clone(true);
     cloned.traverse((child) => {
@@ -120,10 +118,10 @@ export function ShipModel({
         <group rotation={[0, Math.PI / 2 + option.rotationY, 0]}>
           <primitive object={ship} />
         </group>
-        {(active || throttle > 0) && (
+        {active && (
           <group rotation={[0, Math.PI / 2, 0]}>
             <mesh position={[option.engineOffsetX, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-              <coneGeometry args={[0.16, 0.7 * Math.max(0.35, throttle) + 0.2, 16]} />
+              <coneGeometry args={[0.16, 0.445, 16]} />
               <meshBasicMaterial
                 color="#8be9fd"
                 transparent

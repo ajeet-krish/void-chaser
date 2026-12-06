@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Bungee_Hairline } from "next/font/google";
 import {
   useEffect,
   useRef,
@@ -27,27 +26,14 @@ import {
 import FlightDirector, { type DirectorTab } from "./FlightDirector";
 import HUD from "./HUD";
 import InfoModal from "./InfoModal";
+import LeaderboardModal from "./LeaderboardModal";
 
 const SolarSystemCanvas = dynamic(
   () => import("../scene/SolarSystemCanvas"),
   { ssr: false },
 );
 
-const bungee = Bungee_Hairline({
-  weight: "400",
-  subsets: ["latin"],
-  display: "swap",
-});
-
 const APP_STYLE = `
-@media (min-width: 1101px) {
-  .sf-app .sf-shell {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.sf-app.sf-app {
-  grid-template-rows: minmax(0, 1fr);
-}
 .sf-app .hud-best {
   top: 60px;
 }
@@ -56,6 +42,7 @@ const APP_STYLE = `
   top: 12px;
   right: 12px;
   display: flex;
+  align-items: center;
   gap: 6px;
   z-index: 6;
 }
@@ -63,369 +50,158 @@ const APP_STYLE = `
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  background: transparent;
-  border: none;
+  min-width: 38px;
+  height: 36px;
+  padding: 0 8px;
+  background: rgba(6, 12, 26, 0.56);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(89, 224, 255, 0.2);
+  border-radius: 2px;
   color: #8fa0be;
   font-family: var(--font-mono);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 11px;
+  font-weight: 600;
   line-height: 1;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   cursor: pointer;
-  transition: color 160ms ease;
+  transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
 }
 .sf-quick-btn:hover {
-  color: #8be9fd;
+  color: #59e0ff;
+  border-color: #59e0ff;
+  background: rgba(89, 224, 255, 0.12);
 }
 .sf-music {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 .sf-music-slider {
-  width: 72px;
-  height: 44px;
+  width: 68px;
+  height: 36px;
   background: transparent;
   cursor: pointer;
-  accent-color: #8be9fd;
+  accent-color: #59e0ff;
 }
-.sf-pause-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 8;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(5, 6, 15, 0.72);
-}
-.sf-pause-menu {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
-  width: min(340px, calc(100vw - 48px));
-}
-.sf-pause-title {
-  margin: 0 0 20px;
-  font-size: 28px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  text-indent: 0.1em;
-  text-align: center;
-  color: #f4f7ff;
-}
-.sf-pause-action {
-  display: block;
-  width: 100%;
-  min-height: 44px;
-  padding: 0;
-  background: transparent;
-  border: none;
-  color: #8fa0be;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.3em;
-  text-indent: 0.3em;
-  text-align: center;
-  cursor: pointer;
-  transition: color 160ms ease;
-}
-.sf-pause-action:hover {
-  color: #f4f7ff;
-}
-.sf-console-btn {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 16px;
-  background: transparent;
-  border: 1px solid rgba(98, 114, 164, 0.4);
-  color: #8fa0be;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: border-color 160ms ease, color 160ms ease;
-}
-.sf-app .sf-director-wrap {
-  overflow-y: auto;
-}
-.sf-console-credits {
-  margin-top: 12px;
-  border-top: 1px solid rgba(98, 114, 164, 0.35);
-  padding-top: 8px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1.5;
-  color: #8fa0be;
-}
-.sf-console-credits summary {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  cursor: pointer;
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
-  color: #8fa0be;
-  transition: color 160ms ease;
-}
-.sf-console-credits summary:hover {
-  color: #8be9fd;
-}
-.sf-console-credits summary:focus-visible {
-  outline: 2px solid #ffb86c;
-  outline-offset: 2px;
-}
-.sf-console-credits-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+
+/* Pause / Settings modal internals */
+.vc-pause-actions {
   display: grid;
   gap: 8px;
 }
-.sf-console-credits-item {
+.vc-pause-audio {
+  padding: 10px 12px;
+  background: rgba(4, 8, 18, 0.68);
+  border: 1px solid rgba(89, 224, 255, 0.18);
+  border-radius: 3px;
   display: grid;
-  gap: 2px;
+  gap: 8px;
 }
-.sf-console-credits-key {
-  color: #8be9fd;
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-.sf-console-credits-credit {
-  color: #f4f7ff;
-  overflow-wrap: anywhere;
-}
-.sf-console-credits-license {
-  color: #8fa0be;
-}
-.sf-console-btn:hover,
-.sf-rules-close:hover {
-  border-color: rgba(139, 233, 253, 0.6);
-  color: #8be9fd;
-}
-.sf-rules-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(5, 6, 15, 0.72);
-}
-.sf-rules-dialog {
-  position: relative;
-  width: calc(100% - 48px);
-  max-width: 460px;
-  max-height: calc(100vh - 48px);
-  overflow-y: auto;
-  padding: 0;
-  background: transparent;
-  border: none;
-  font-family: var(--font-mono);
-}
-.sf-rules-head {
+.vc-pause-audio-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
-.sf-rules-title {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 15px;
-  font-weight: 500;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  color: #f4f7ff;
-}
-.sf-rules-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0;
-  background: transparent;
-  border: none;
-  color: #8fa0be;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+.vc-pause-slider {
+  flex: 1 1 auto;
+  accent-color: #59e0ff;
   cursor: pointer;
-  transition: color 160ms ease;
 }
-.sf-rules-section {
-  margin-top: 20px;
-}
-.sf-rules-section-title {
-  margin: 0 0 8px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #8be9fd;
-}
-.sf-rules-controls {
+
+/* Rules modal internals */
+.vc-rules-controls {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
   gap: 6px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.5;
 }
-.sf-rules-key {
-  color: #8fa0be;
+.vc-rules-control-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  background: rgba(4, 8, 18, 0.68);
+  border: 1px solid rgba(138, 148, 166, 0.16);
+  border-radius: 3px;
 }
-.sf-rules-val {
-  color: #8be9fd;
+.vc-rules-key {
+  color: #8a94a6;
 }
-.sf-rules-legend {
+.vc-rules-val {
+  color: #59e0ff;
+  font-weight: 600;
+}
+.vc-rules-legend {
   list-style: none;
   margin: 0;
   padding: 0;
+  display: grid;
+  gap: 6px;
 }
-.sf-rules-row {
+.vc-rules-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 0;
-  border-bottom: 1px solid rgba(98, 114, 164, 0.2);
+  padding: 8px 10px;
+  background: rgba(4, 8, 18, 0.68);
+  border: 1px solid rgba(138, 148, 166, 0.16);
+  border-radius: 3px;
 }
-.sf-rules-swatch {
+.vc-rules-swatch {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 18px;
   width: 18px;
   height: 18px;
-  margin-right: 10px;
-  vertical-align: middle;
 }
-.sf-rules-desc {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.5;
-  color: #f4f7ff;
+.vc-rules-desc {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #f2f6ff;
 }
-.sf-rules-galaxies {
+.vc-rules-galaxies {
   list-style: none;
   margin: 0;
   padding: 0;
-  font-family: var(--font-mono);
+  display: grid;
+  gap: 5px;
 }
-.sf-rules-galaxy {
+.vc-rules-galaxy {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 9px 0;
-  border-bottom: 1px solid rgba(98, 114, 164, 0.2);
-  font-size: 12px;
+  padding: 7px 10px;
+  background: rgba(4, 8, 18, 0.68);
+  border: 1px solid rgba(138, 148, 166, 0.16);
+  border-radius: 3px;
+  font-size: 11.5px;
 }
-.sf-rules-galaxy-name {
-  color: #f4f7ff;
+.vc-rules-galaxy-name {
+  color: #f2f6ff;
 }
-.sf-rules-galaxy-dist {
-  color: #8be9fd;
+.vc-rules-galaxy-dist {
+  color: #59e0ff;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.sf-run-report {
-  padding: 10px 12px 12px;
-  border-top: 1px solid rgba(98, 114, 164, 0.35);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: #8fa0be;
-}
-.sf-run-report-title {
-  margin: 0 0 8px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 400;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: #8fa0be;
-}
-.sf-run-report pre {
-  margin: 0;
-  background: transparent;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  color: #f4f7ff;
-}
-.sf-run-report-empty {
-  margin: 0;
-  color: #8fa0be;
-}
-.sf-run-report-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-}
-.sf-run-spec {
-  display: grid;
-  gap: 4px;
-  margin: 8px 0;
-  padding: 8px 10px;
-  background: rgba(7, 11, 20, 0.72);
-  border: 1px solid rgba(139, 233, 253, 0.2);
-  border-radius: 4px;
-}
-.sf-run-spec-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 3px 0;
-  border-bottom: 1px solid rgba(138, 148, 166, 0.14);
-  font-size: 11px;
-}
-.sf-run-spec-row:last-child {
-  border-bottom: none;
-}
-.sf-run-spec-k {
-  color: #8a94a6;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  font-size: 10px;
-}
-.sf-run-spec-v {
-  color: #f2f6ff;
-  font-variant-numeric: tabular-nums;
-}
-a.sf-console-btn {
-  text-decoration: none;
-}
-a.sf-console-btn:focus-visible {
-  outline: 2px solid #ffb86c;
-  outline-offset: 2px;
+@media (max-width: 720px) {
+  .sf-music-slider {
+    display: none;
+  }
 }
 `;
-
-function formatKm(value: number): string {
-  if (!Number.isFinite(value)) return "0";
-  return value.toLocaleString("en-US", { maximumFractionDigits: 1 });
-}
 
 export default function VoidChaserApp() {
   const [directorOpen, setDirectorOpen] = useState(false);
   const [directorTab, setDirectorTab] = useState<DirectorTab>("debrief");
   const [rulesOpen, setRulesOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const paused = useSyncExternalStore(subscribePause, isPaused, isPaused);
   const music = useSyncExternalStore(
     subscribeMusic,
@@ -512,7 +288,7 @@ export default function VoidChaserApp() {
     if (!overlay) return;
     const focusables = Array.from(
       overlay.querySelectorAll<HTMLElement>(
-        'button, [href], [tabindex]:not([tabindex="-1"])',
+        'button, [href], input, [tabindex]:not([tabindex="-1"])',
       ),
     ).filter((element) => !element.hasAttribute("disabled"));
     if (focusables.length === 0) return;
@@ -583,6 +359,15 @@ export default function VoidChaserApp() {
         <button
           type="button"
           className="sf-quick-btn"
+          aria-label="Leaderboard"
+          aria-expanded={leaderboardOpen}
+          onClick={(): void => setLeaderboardOpen((open) => !open)}
+        >
+          RANKS
+        </button>
+        <button
+          type="button"
+          className="sf-quick-btn"
           aria-label="About and credits"
           aria-expanded={infoOpen}
           onClick={(): void => setInfoOpen((open) => !open)}
@@ -621,12 +406,12 @@ export default function VoidChaserApp() {
         </button>
       </div>
 
-      <div className="sf-shell sf-shell--console-closed">
+      <div className="sf-shell">
         <main
           className="sf-center"
           style={{ gridTemplateRows: "minmax(0, 1fr)" }}
         >
-          <div className="sf-viewport" aria-label="Solar system viewport">
+          <div className="sf-viewport" aria-label="Endless space corridor viewport">
             <SolarSystemCanvas />
             <div
               style={{
@@ -653,52 +438,100 @@ export default function VoidChaserApp() {
         onClose={(): void => setDirectorOpen(false)}
       />
 
-      {paused && !rulesOpen ? (
+      {paused && !rulesOpen && !leaderboardOpen ? (
         <div
-          className="sf-pause-overlay"
+          className="vc-modal-overlay"
           ref={pauseOverlayRef}
           onKeyDown={handlePauseKeyDown}
         >
           <div
-            className="sf-pause-menu"
+            className="vc-modal vc-modal--narrow"
             role="dialog"
             aria-modal="true"
-            aria-label="Paused"
+            aria-label="Paused and Settings"
           >
-            <h2 className={`sf-pause-title ${bungee.className}`}>PAUSED</h2>
-            <button
-              type="button"
-              className="sf-pause-action"
-              autoFocus
-              onClick={resumeFromMenu}
-            >
-              RESUME
-            </button>
-            <button
-              type="button"
-              className="sf-pause-action"
-              onClick={(): void => setRulesOpen(true)}
-            >
-              RULES
-            </button>
-            <button
-              type="button"
-              className="sf-pause-action"
-              onClick={quitToTitle}
-            >
-              QUIT TO TITLE
-            </button>
+            <header className="vc-modal-head">
+              <h2 className="vc-modal-title">PAUSED // SETTINGS</h2>
+              <button
+                type="button"
+                className="vc-modal-close"
+                aria-label="Resume game"
+                onClick={resumeFromMenu}
+              >
+                ×
+              </button>
+            </header>
+
+            <div className="vc-modal-body">
+              <div className="vc-pause-audio">
+                <span className="vc-modal-section-title">AUDIO</span>
+                <div className="vc-pause-audio-row">
+                  <button
+                    type="button"
+                    className="vc-modal-btn"
+                    onClick={toggleMusicMute}
+                  >
+                    {muted ? "UNMUTE" : "MUTE"}
+                  </button>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={volume}
+                    aria-label="Pause music volume"
+                    className="vc-pause-slider"
+                    onChange={(event): void => {
+                      if (muted) toggleMusicMute();
+                      setMusicVolume(Number(event.target.value));
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="vc-pause-actions">
+                <button
+                  type="button"
+                  className="vc-modal-btn vc-modal-btn--full"
+                  autoFocus
+                  onClick={resumeFromMenu}
+                >
+                  RESUME FLIGHT
+                </button>
+                <button
+                  type="button"
+                  className="vc-modal-btn vc-modal-btn--full"
+                  onClick={(): void => setRulesOpen(true)}
+                >
+                  RULES &amp; LEGEND
+                </button>
+                <button
+                  type="button"
+                  className="vc-modal-btn vc-modal-btn--full"
+                  onClick={(): void => setLeaderboardOpen(true)}
+                >
+                  GLOBAL LEADERBOARD
+                </button>
+                <button
+                  type="button"
+                  className="vc-modal-btn vc-modal-btn--full"
+                  onClick={quitToTitle}
+                >
+                  QUIT TO TITLE
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       ) : null}
 
       {rulesOpen ? (
         <div
-          className="sf-rules-overlay"
+          className="vc-modal-overlay"
           onClick={closeRules}
         >
           <div
-            className="sf-rules-dialog"
+            className="vc-modal"
             role="dialog"
             aria-modal="true"
             aria-label="Rules"
@@ -706,141 +539,148 @@ export default function VoidChaserApp() {
             onClick={(event): void => event.stopPropagation()}
             onKeyDown={handleDialogKeyDown}
           >
-            <div className="sf-rules-head">
-              <h2 className="sf-rules-title">Rules</h2>
+            <header className="vc-modal-head">
+              <h2 className="vc-modal-title">FLIGHT RULES &amp; LEGEND</h2>
               <button
                 type="button"
-                className="sf-rules-close"
+                className="vc-modal-close"
+                aria-label="Close Rules"
                 autoFocus
                 onClick={closeRules}
               >
-                Close
+                ×
               </button>
-            </div>
+            </header>
 
-            <section className="sf-rules-section" aria-label="Controls">
-              <h3 className="sf-rules-section-title">Controls</h3>
-              <ul className="sf-rules-controls">
-                <li>
-                  <span className="sf-rules-key">WASD or arrows:</span>{" "}
-                  <span className="sf-rules-val">steer</span>
-                </li>
-                <li>
-                  <span className="sf-rules-key">Space:</span>{" "}
-                  <span className="sf-rules-val">launch</span>
-                </li>
-                <li>
-                  <span className="sf-rules-key">R:</span>{" "}
-                  <span className="sf-rules-val">restart</span>
-                </li>
-              </ul>
-            </section>
+            <div className="vc-modal-body">
+              <section aria-label="Controls">
+                <h3 className="vc-modal-section-title">Controls</h3>
+                <ul className="vc-rules-controls">
+                  <li className="vc-rules-control-row">
+                    <span className="vc-rules-key">WASD / Arrows</span>
+                    <span className="vc-rules-val">Steer &amp; Cycle Ship</span>
+                  </li>
+                  <li className="vc-rules-control-row">
+                    <span className="vc-rules-key">Space</span>
+                    <span className="vc-rules-val">Launch Flight</span>
+                  </li>
+                  <li className="vc-rules-control-row">
+                    <span className="vc-rules-key">R</span>
+                    <span className="vc-rules-val">Restart Run</span>
+                  </li>
+                  <li className="vc-rules-control-row">
+                    <span className="vc-rules-key">Esc / P</span>
+                    <span className="vc-rules-val">Pause / Settings</span>
+                  </li>
+                </ul>
+              </section>
 
-            <section className="sf-rules-section" aria-label="Legend">
-              <h3 className="sf-rules-section-title">Legend</h3>
-              <ul className="sf-rules-legend">
-                <li className="sf-rules-row">
-                  <span className="sf-rules-swatch" aria-hidden="true">
-                    <span
-                      style={{
-                        width: 12,
-                        height: 12,
-                        background: "#4DA6FF",
-                        transform: "rotate(45deg)",
-                        boxShadow: "0 0 6px rgba(77, 166, 255, 0.7)",
-                      }}
-                    />
-                  </span>
-                  <span className="sf-rules-desc">Crystal: worth 10 score.</span>
-                </li>
-                <li className="sf-rules-row">
-                  <span className="sf-rules-swatch" aria-hidden="true">
-                    <span
-                      style={{
-                        width: 14,
-                        height: 14,
-                        borderRadius: "50%",
-                        background: "#9AA1AC",
-                      }}
-                    />
-                  </span>
-                  <span className="sf-rules-desc">
-                    Rocks, satellites and debris: cost 1 hull point without a
-                    shield.
-                  </span>
-                </li>
-                <li className="sf-rules-row">
-                  <span className="sf-rules-swatch" aria-hidden="true">
-                    <span
-                      style={{
-                        width: 14,
-                        height: 14,
-                        borderRadius: "50%",
-                        background: "transparent",
-                        border: "3px solid #BFE8FF",
-                        boxShadow: "0 0 6px rgba(191, 232, 255, 0.7)",
-                      }}
-                    />
-                  </span>
-                  <span className="sf-rules-desc">
-                    Shield: absorbs a hit with no damage. You always start
-                    with one.
-                  </span>
-                </li>
-                <li className="sf-rules-row">
-                  <span className="sf-rules-swatch" aria-hidden="true">
-                    <span
-                      style={{
-                        width: 13,
-                        height: 13,
-                        background: "#B06AFF",
-                        border: "1px solid rgba(255, 255, 255, 0.35)",
-                        boxShadow: "0 0 6px rgba(176, 110, 255, 0.6)",
-                      }}
-                    />
-                  </span>
-                  <span className="sf-rules-desc">
-                    Slow motion: forward speed at 0.45x for 3.5 seconds.
-                  </span>
-                </li>
-                <li className="sf-rules-row">
-                  <span className="sf-rules-swatch" aria-hidden="true">
-                    <span
-                      style={{
-                        width: 14,
-                        height: 14,
-                        borderRadius: "50%",
-                        background: "#6BFF8F",
-                        boxShadow: "0 0 6px rgba(107, 255, 143, 0.6)",
-                      }}
-                    />
-                  </span>
-                  <span className="sf-rules-desc">
-                    Repair: restores 1 hull point, only when you are damaged.
-                  </span>
-                </li>
-              </ul>
-            </section>
-
-            <section className="sf-rules-section" aria-label="Galaxies">
-              <h3 className="sf-rules-section-title">GALAXIES</h3>
-              <ul className="sf-rules-galaxies">
-                {STAGE_CATALOG.map((stage) => (
-                  <li key={stage.id} className="sf-rules-galaxy">
-                    <span className="sf-rules-galaxy-name">
-                      {stage.name}
+              <section aria-label="Legend">
+                <h3 className="vc-modal-section-title">Pickups &amp; Hazards</h3>
+                <ul className="vc-rules-legend">
+                  <li className="vc-rules-row">
+                    <span className="vc-rules-swatch" aria-hidden="true">
+                      <span
+                        style={{
+                          width: 12,
+                          height: 12,
+                          background: "#4DA6FF",
+                          transform: "rotate(45deg)",
+                          boxShadow: "0 0 6px rgba(77, 166, 255, 0.7)",
+                        }}
+                      />
                     </span>
-                    <span className="sf-rules-galaxy-dist">
-                      {`at ${stage.milestoneDistance} distance`}
+                    <span className="vc-rules-desc">
+                      Crystal: worth 10 score (chain within 2.5s for 2x to 4x combos).
                     </span>
                   </li>
-                ))}
-              </ul>
-            </section>
+                  <li className="vc-rules-row">
+                    <span className="vc-rules-swatch" aria-hidden="true">
+                      <span
+                        style={{
+                          width: 14,
+                          height: 14,
+                          borderRadius: "50%",
+                          background: "#9AA1AC",
+                        }}
+                      />
+                    </span>
+                    <span className="vc-rules-desc">
+                      Rocks, satellites and debris: cost 1 hull point without a shield.
+                    </span>
+                  </li>
+                  <li className="vc-rules-row">
+                    <span className="vc-rules-swatch" aria-hidden="true">
+                      <span
+                        style={{
+                          width: 14,
+                          height: 14,
+                          borderRadius: "50%",
+                          background: "transparent",
+                          border: "3px solid #BFE8FF",
+                          boxShadow: "0 0 6px rgba(191, 232, 255, 0.7)",
+                        }}
+                      />
+                    </span>
+                    <span className="vc-rules-desc">
+                      Shield: absorbs a hit with no damage. Every run starts with one.
+                    </span>
+                  </li>
+                  <li className="vc-rules-row">
+                    <span className="vc-rules-swatch" aria-hidden="true">
+                      <span
+                        style={{
+                          width: 13,
+                          height: 13,
+                          background: "#B06AFF",
+                          border: "1px solid rgba(255, 255, 255, 0.35)",
+                          boxShadow: "0 0 6px rgba(176, 110, 255, 0.6)",
+                        }}
+                      />
+                    </span>
+                    <span className="vc-rules-desc">
+                      Slow motion: forward speed at 0.45x for 3.5 seconds.
+                    </span>
+                  </li>
+                  <li className="vc-rules-row">
+                    <span className="vc-rules-swatch" aria-hidden="true">
+                      <span
+                        style={{
+                          width: 14,
+                          height: 14,
+                          borderRadius: "50%",
+                          background: "#6BFF8F",
+                          boxShadow: "0 0 6px rgba(107, 255, 143, 0.6)",
+                        }}
+                      />
+                    </span>
+                    <span className="vc-rules-desc">
+                      Repair: restores 1 hull point, only spawns when you are damaged.
+                    </span>
+                  </li>
+                </ul>
+              </section>
+
+              <section aria-label="Galaxies">
+                <h3 className="vc-modal-section-title">Galaxies</h3>
+                <ul className="vc-rules-galaxies">
+                  {STAGE_CATALOG.map((stage) => (
+                    <li key={stage.id} className="vc-rules-galaxy">
+                      <span className="vc-rules-galaxy-name">{stage.name}</span>
+                      <span className="vc-rules-galaxy-dist">
+                        {`${stage.milestoneDistance.toLocaleString("en-US")} km`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </div>
           </div>
         </div>
       ) : null}
+
       {infoOpen ? <InfoModal onClose={(): void => setInfoOpen(false)} /> : null}
+      {leaderboardOpen ? <LeaderboardModal onClose={(): void => setLeaderboardOpen(false)} /> : null}
     </div>
   );
 }

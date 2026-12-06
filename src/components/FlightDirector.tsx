@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useGame, logEvent } from "../game/store";
 import {
   BAKED_ANSWERS,
   DIRECTOR_META,
@@ -84,7 +83,7 @@ const STYLES = `
 .jf-mini-hud {
   position: fixed;
   left: 20px;
-  bottom: 18px;
+  bottom: 58px;
   z-index: 6;
   width: 242px;
   padding: 10px 12px;
@@ -534,7 +533,7 @@ const STYLES = `
 @media (max-width: 720px) {
   .jf-mini-hud {
     left: 12px;
-    bottom: 64px;
+    bottom: 84px;
     width: 196px;
     padding: 7px 9px;
   }
@@ -552,7 +551,6 @@ export default function FlightDirector({
   onOpen,
   onClose,
 }: FlightDirectorProps) {
-  const snapshot = useGame();
   const bounties = useSyncExternalStore(subscribeBounties, bountiesSnapshot, bountiesSnapshot);
   const lastDebriefAtRef = useRef<string | null>(null);
   const [debrief, setDebrief] = useState<TacticalDebrief | null>(null);
@@ -630,16 +628,13 @@ export default function FlightDirector({
   const ask = (raw: string) => {
     const question = raw.trim();
     if (!question) return;
-    const answer =
-      findAnswer(question, snapshot.targetId ?? undefined, snapshot.hoverId ?? undefined) ??
-      FALLBACK_ANSWER;
+    const answer = findAnswer(question) ?? FALLBACK_ANSWER;
     const reply = answer.answers.join("\n\n");
     setMessages((prev) => [
       ...prev,
       { id: prev.length, role: "player", text: question },
       { id: prev.length + 1, role: "director", text: reply },
     ]);
-    logEvent("director", question, answer.id);
     setInput("");
   };
 
