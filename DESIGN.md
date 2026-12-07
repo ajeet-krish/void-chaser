@@ -3,7 +3,7 @@
 ## Aesthetic Direction
 
 Hybrid JARVIS + Astrodither cyberpunk space telemetry:
-- **Normal flight**: Crisp holographic telemetry, chamfered glass surfaces, precision ticks, high-contrast tabular readouts.
+- **Normal flight**: Unified Precision Frame glass panels (`2px` radius, crisp `1px` cyan perimeter, L-bracket corner ticks, uniform micro-dither tint) with tabular telemetry readouts.
 - **Impact, warp, and critical alerts**: Ordered Bayer 4x4 dither textures, 60ms simulation hitstop, 1-frame high-contrast dither impact flash, RGB chromatic split, and horizontal scanline tear.
 
 ## Typography
@@ -25,11 +25,12 @@ Loaded via stylesheet link in `app/layout.tsx` with system fallback stacks:
 - `--vc-ink`: `#f2f6ff` (primary text)
 - `--vc-muted`: `#8a94a6` (secondary labels)
 
-## Geometry & Motion
+## Geometry, CTAs & Cursor
 
-- **Chamfered Silhouettes**: `--vc-chamfer-sm` (6px bevel) and `--vc-chamfer-md` (10px bevel) clip-paths replace soft pill/rounded cards for tactical hardware feel.
-- **Snappy Easing**: `--vc-ease-snap: cubic-bezier(0.22, 1, 0.36, 1)` for modal entrances, tab indicators, and button recoil (`scale(0.97)` on active press).
-- **Obstacle Contact Layering**: 60ms hitstop freeze (`src/game/feedback.ts`), 1-frame dither impact flash, 280ms RGB tear, camera trauma shake, and layered Web Audio SFX (`playHullHitSfx` / `playShieldBreakSfx` + `playGlitchBurstSfx`).
+- **Unified Precision Frame**: Every modal, dropdown, and HUD card uses `border-radius: 2px`, `rgba(6, 11, 22, 0.9)` glass, `--vc-frame-ticks` L-bracket corners, and `--vc-dither-bg` texture (no clipped diagonal borders).
+- **Tactical Rail CTAs**: Sharp `2px` buttons with a `3px` solid cyan left rail, subtle inner highlight on hover, keycap badges, and `scale(0.98)` press detent without vertical hover jump.
+- **Bracket-Lock Reticle**: Custom cursor renders a 1:1 center diamond and a symmetric 4-corner L-bracket reticle that expands and rotates into lock posture on interactive hover (zero `getBoundingClientRect` box-chasing).
+- **Ergonomic Top-Right Layout**: Flight Director drops down directly below the top-right `BEST` score; compact live Bounties sit on the top-left below Crystals/Combo with auto-compact ready-state behavior.
 
 ## Accessibility & Graceful Degradation
 

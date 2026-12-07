@@ -24,7 +24,7 @@ const STYLES = `
   padding: 4px 10px;
   background: rgba(89, 224, 255, 0.08);
   border: 1px solid rgba(89, 224, 255, 0.28);
-  clip-path: var(--vc-chamfer-sm);
+  border-radius: 2px;
   font-family: var(--font-display);
   font-size: 9.5px;
   font-weight: 700;
@@ -49,7 +49,7 @@ const STYLES = `
   padding: 8px 10px;
   background: rgba(4, 8, 18, 0.72);
   border: 1px solid rgba(138, 148, 166, 0.18);
-  clip-path: var(--vc-chamfer-sm);
+  border-radius: 2px;
 }
 .vc-lb-row.is-top {
   border-color: rgba(255, 180, 60, 0.48);

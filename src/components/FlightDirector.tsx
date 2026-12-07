@@ -94,27 +94,36 @@ const STYLES = `
 .jf-corner.bl { bottom: 0; left: 0; border-width: 0 0 1px 1px; }
 .jf-corner.br { bottom: 0; right: 0; border-width: 0 1px 1px 0; }
 
-/* Always-on compact bottom-left holographic bounties and status visor */
+/* Top-left compact holographic bounties and status visor */
 .jf-mini-hud {
   position: fixed;
   left: 20px;
-  bottom: 58px;
+  top: 118px;
+  bottom: auto;
   z-index: 6;
   width: 248px;
-  padding: 10px 12px;
-  background: rgba(5, 10, 22, 0.82);
+  padding: 9px 11px;
+  background-color: rgba(6, 11, 22, 0.84);
+  background-image: var(--vc-frame-ticks), var(--vc-dither-bg);
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat;
   border: 1px solid var(--jf-line-soft);
-  border-left: 2px solid var(--jf-cyan);
-  clip-path: var(--vc-chamfer-sm);
+  border-radius: 2px;
   pointer-events: none;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42), inset 0 0 18px rgba(89, 224, 255, 0.05);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
 }
 .jf-mini-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+}
+.jf-mini-head.is-open {
   margin-bottom: 8px;
+}
+.jf-mini-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 .jf-mini-brand {
   display: inline-flex;
@@ -127,8 +136,8 @@ const STYLES = `
   color: var(--jf-cyan);
 }
 .jf-arc-spin {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   animation: jf-rotate 9s linear infinite;
 }
 @keyframes jf-rotate {
@@ -137,11 +146,12 @@ const STYLES = `
 }
 .jf-mini-btn {
   pointer-events: auto;
-  padding: 4px 8px;
-  min-height: 26px;
-  background: rgba(89, 224, 255, 0.09);
+  padding: 3px 8px;
+  min-height: 24px;
+  background: rgba(89, 224, 255, 0.08);
   border: 1px solid var(--jf-line);
-  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+  border-left: 2px solid var(--jf-cyan);
+  border-radius: 2px;
   color: var(--jf-cyan);
   font-family: var(--font-display);
   font-size: 9.5px;
@@ -149,14 +159,40 @@ const STYLES = `
   letter-spacing: 0.14em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: background 140ms ease, border-color 140ms ease, transform 120ms var(--vc-ease-snap);
+  transition: background 140ms ease, border-color 140ms ease, transform 100ms var(--vc-ease-snap);
 }
 .jf-mini-btn:hover {
-  background: rgba(89, 224, 255, 0.22);
+  background: rgba(89, 224, 255, 0.2);
   border-color: var(--jf-cyan);
 }
 .jf-mini-btn:active {
-  transform: scale(0.95);
+  transform: scale(0.96);
+}
+.jf-mini-toggle {
+  pointer-events: auto;
+  min-width: 24px;
+  min-height: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(89, 224, 255, 0.06);
+  border: 1px solid var(--jf-line-soft);
+  border-radius: 2px;
+  color: var(--jf-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, transform 100ms var(--vc-ease-snap);
+}
+.jf-mini-toggle:hover {
+  color: var(--jf-cyan);
+  border-color: var(--jf-cyan);
+}
+.jf-mini-toggle:active {
+  transform: scale(0.94);
 }
 .jf-mini-btn.has-alert {
   border-color: var(--jf-amber);
@@ -223,30 +259,29 @@ const STYLES = `
   box-shadow: 0 0 8px rgba(80, 250, 123, 0.6);
 }
 
-/* Floating JARVIS Holographic Overlay Panel (Bottom-Right, zero layout shift) */
+/* Top-Right Flight Director Dropdown Panel (below BEST score, zero layout shift) */
 .jf-panel {
   position: fixed;
-  right: 18px;
-  bottom: 18px;
+  top: 108px;
+  right: 16px;
+  bottom: auto;
   z-index: 9;
-  width: min(384px, calc(100vw - 36px));
-  max-height: min(72vh, 560px);
+  width: min(384px, calc(100vw - 32px));
+  max-height: min(calc(100vh - 128px), 560px);
+  transform-origin: top right;
   display: flex;
   flex-direction: column;
-  background: var(--jf-glass-deep);
+  background-color: rgba(6, 11, 22, 0.9);
+  background-image: var(--vc-frame-ticks), var(--vc-dither-bg);
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat;
   backdrop-filter: blur(18px);
   border: 1px solid var(--jf-line);
-  clip-path: var(--vc-chamfer-md);
+  border-radius: 2px;
   box-shadow:
     0 20px 60px rgba(0, 0, 0, 0.68),
-    0 0 26px rgba(89, 224, 255, 0.12),
-    inset 0 1px 0 rgba(89, 224, 255, 0.35);
+    0 0 24px rgba(89, 224, 255, 0.1);
   overflow: hidden;
-  animation: jf-panel-in 210ms var(--vc-ease-snap);
-}
-@keyframes jf-panel-in {
-  from { opacity: 0; transform: translateY(12px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  animation: vc-dropdown-in 190ms var(--vc-ease-snap);
 }
 .jf-panel-head {
   display: flex;
@@ -255,7 +290,7 @@ const STYLES = `
   gap: 8px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--jf-line-soft);
-  background: linear-gradient(90deg, rgba(89, 224, 255, 0.12), transparent 70%);
+  background: rgba(89, 224, 255, 0.05);
 }
 .jf-panel-title {
   display: flex;
@@ -283,12 +318,12 @@ const STYLES = `
   justify-content: center;
   background: rgba(89, 224, 255, 0.05);
   border: 1px solid var(--jf-line-soft);
-  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+  border-radius: 2px;
   color: var(--jf-muted);
   font-family: var(--font-display);
   font-size: 14px;
   cursor: pointer;
-  transition: border-color 140ms ease, color 140ms ease, transform 120ms var(--vc-ease-snap);
+  transition: border-color 140ms ease, color 140ms ease, transform 100ms var(--vc-ease-snap);
 }
 .jf-panel-close:hover {
   border-color: var(--jf-cyan);
@@ -431,18 +466,24 @@ const STYLES = `
   padding: 0 10px;
   background: rgba(89, 224, 255, 0.07);
   border: 1px solid var(--jf-line);
+  border-left: 3px solid var(--jf-cyan);
   border-radius: 2px;
   color: var(--jf-cyan);
-  font-family: inherit;
+  font-family: var(--font-display);
   font-size: 9.5px;
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   text-decoration: none;
   cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, transform 100ms var(--vc-ease-snap);
 }
 .jf-btn:hover {
   background: rgba(89, 224, 255, 0.18);
+  border-color: var(--jf-cyan);
+}
+.jf-btn:active {
+  transform: scale(0.98);
 }
 
 /* Expanded Bounties Tab */
@@ -577,11 +618,18 @@ const STYLES = `
 @media (max-width: 720px) {
   .jf-mini-hud {
     left: 12px;
-    bottom: 84px;
-    width: 196px;
+    top: 104px;
+    bottom: auto;
+    width: 184px;
     padding: 7px 9px;
   }
   .jf-mini-ticker { display: none; }
+  .jf-panel {
+    top: 64px;
+    right: 12px;
+    width: calc(100vw - 24px);
+    max-height: calc(100vh - 84px);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .jf-arc-spin, .jf-panel { animation: none; }
@@ -604,6 +652,9 @@ export default function FlightDirector({
   const [ticker, setTicker] = useState("SYSTEMS NOMINAL // READY FOR LAUNCH");
   const [visorAlert, setVisorAlert] = useState<"nominal" | "critical">("nominal");
   const [visorBoost, setVisorBoost] = useState<"normal" | "high">("normal");
+  const [bountiesExpanded, setBountiesExpanded] = useState(false);
+  const manualToggleRef = useRef(false);
+  const lastStateForVisorRef = useRef(mainRunner().state);
   const [decodingMsgId, setDecodingMsgId] = useState<number | null>(null);
   const [decodedChars, setDecodedChars] = useState<number>(0);
   const [messages, setMessages] = useState<DirectorMessage[]>(() => [
@@ -618,6 +669,12 @@ export default function FlightDirector({
   useEffect(() => {
     const syncTelemetry = () => {
       const r = mainRunner();
+      if (r.state !== lastStateForVisorRef.current) {
+        lastStateForVisorRef.current = r.state;
+        if (!manualToggleRef.current) {
+          setBountiesExpanded(r.state !== "ready");
+        }
+      }
       if (r.state === "flying") {
         setVisorAlert(!r.shield && r.hp === 1 ? "critical" : "nominal");
         setVisorBoost(r.speed >= 46 || r.slowmoRemainingS > 0 ? "high" : "normal");
@@ -766,55 +823,75 @@ export default function FlightDirector({
         <span className="jf-corner br" />
       </div>
 
-      {/* Always-on compact holographic HUD overlay (bottom-left) */}
-      <aside className="jf-mini-hud vc-dither-surface" aria-label="Live Bounties HUD">
-        <div className="jf-mini-head">
+      {/* Compact top-left holographic HUD overlay (auto-compact on title screen) */}
+      <aside className="jf-mini-hud" aria-label="Live Bounties HUD">
+        <div className={`jf-mini-head${bountiesExpanded ? " is-open" : ""}`}>
           <span className="jf-mini-brand">
             <svg className="jf-arc-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <circle cx="12" cy="12" r="9.5" stroke="#59e0ff" strokeWidth="1.2" strokeDasharray="8 5" />
               <circle cx="12" cy="12" r="5" stroke="#92d1e6" strokeWidth="1.1" strokeDasharray="4 4" />
               <circle cx="12" cy="12" r="1.8" fill="#59e0ff" />
             </svg>
-            DIRECTOR HUD
+            BOUNTIES
           </span>
-          <button
-            type="button"
-            className={`jf-mini-btn${hasUnreadDebrief ? " has-alert" : ""}`}
-            onMouseEnter={() => playUiHoverSfx()}
-            onClick={() => {
-              playUiToggleSfx(!open);
-              onOpen(hasUnreadDebrief ? "debrief" : "comms");
-            }}
-          >
-            {hasUnreadDebrief ? "DEBRIEF" : open ? "OPEN" : "COMMS"}
-          </button>
+          <div className="jf-mini-actions">
+            <button
+              type="button"
+              className={`jf-mini-btn${hasUnreadDebrief ? " has-alert" : ""}`}
+              onMouseEnter={() => playUiHoverSfx()}
+              onClick={() => {
+                playUiToggleSfx(!open);
+                onOpen(hasUnreadDebrief ? "debrief" : "comms");
+              }}
+            >
+              {hasUnreadDebrief ? "DEBRIEF" : open ? "OPEN" : "COMMS"}
+            </button>
+            <button
+              type="button"
+              className="jf-mini-toggle"
+              aria-label={bountiesExpanded ? "Collapse bounties" : "Expand bounties"}
+              aria-expanded={bountiesExpanded}
+              onMouseEnter={() => playUiHoverSfx()}
+              onClick={() => {
+                playUiClickSfx();
+                manualToggleRef.current = true;
+                setBountiesExpanded((prev) => !prev);
+              }}
+            >
+              {bountiesExpanded ? "−" : "+"}
+            </button>
+          </div>
         </div>
 
-        <p className="jf-mini-ticker">{ticker}</p>
+        {bountiesExpanded && (
+          <>
+            <p className="jf-mini-ticker">{ticker}</p>
 
-        <div className="jf-mini-bounties">
-          {bounties.map((b) => {
-            const pct = b.target > 0 ? Math.min(100, Math.round((b.current / b.target) * 100)) : 0;
-            return (
-              <div key={b.id} className={`jf-mini-b${b.completed ? " is-done" : ""}`}>
-                <div className="jf-mini-b-row">
-                  <span className="jf-mini-b-name">{b.completed ? `✓ ${b.title}` : b.title}</span>
-                  <span className="jf-mini-b-val">
-                    {b.completed ? `+${b.reward}` : `${b.current}/${b.target}`}
-                  </span>
-                </div>
-                <div className="jf-mini-bar" aria-hidden="true">
-                  <div className="jf-mini-fill" style={{ width: `${pct}%` }} />
-                </div>
-              </div>
-            );
-          })}
-        </div>
+            <div className="jf-mini-bounties">
+              {bounties.map((b) => {
+                const pct = b.target > 0 ? Math.min(100, Math.round((b.current / b.target) * 100)) : 0;
+                return (
+                  <div key={b.id} className={`jf-mini-b${b.completed ? " is-done" : ""}`}>
+                    <div className="jf-mini-b-row">
+                      <span className="jf-mini-b-name">{b.completed ? `✓ ${b.title}` : b.title}</span>
+                      <span className="jf-mini-b-val">
+                        {b.completed ? `+${b.reward}` : `${b.current}/${b.target}`}
+                      </span>
+                    </div>
+                    <div className="jf-mini-bar" aria-hidden="true">
+                      <div className="jf-mini-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
       </aside>
 
-      {/* Floating holographic overlay panel (zero canvas resize) */}
+      {/* Top-Right Flight Director Dropdown Panel */}
       {open && (
-        <section className="jf-panel vc-dither-surface" role="dialog" aria-label="Flight Director Overlay">
+        <section className="jf-panel" role="dialog" aria-label="Flight Director Overlay">
           <header className="jf-panel-head">
             <h2 className="jf-panel-title">
               <span className="jf-status-led" aria-hidden="true" />

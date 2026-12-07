@@ -10,12 +10,21 @@
   --vc-purple: #b06aff;
   --vc-ink: #f2f6ff;
   --vc-muted: #8a94a6;
-  --vc-glass: rgba(5, 10, 22, 0.9);
-  --vc-line: rgba(89, 224, 255, 0.3);
+  --vc-glass: rgba(6, 11, 22, 0.9);
+  --vc-glass-soft: rgba(6, 11, 22, 0.76);
+  --vc-line: rgba(89, 224, 255, 0.28);
   --vc-line-soft: rgba(89, 224, 255, 0.16);
   --vc-ease-snap: cubic-bezier(0.22, 1, 0.36, 1);
-  --vc-chamfer-sm: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
-  --vc-chamfer-md: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  --vc-frame-ticks:
+    linear-gradient(var(--vc-cyan), var(--vc-cyan)) 0 0 / 10px 1.5px no-repeat,
+    linear-gradient(var(--vc-cyan), var(--vc-cyan)) 0 0 / 1.5px 10px no-repeat,
+    linear-gradient(var(--vc-cyan), var(--vc-cyan)) 100% 0 / 10px 1.5px no-repeat,
+    linear-gradient(var(--vc-cyan), var(--vc-cyan)) 100% 0 / 1.5px 10px no-repeat,
+    linear-gradient(var(--vc-cyan), var(--vc-cyan)) 0 100% / 10px 1.5px no-repeat,
+    linear-gradient(var(--vc-cyan), var(--vc-cyan)) 0 100% / 1.5px 10px no-repeat,
+    linear-gradient(var(--vc-cyan), var(--vc-cyan)) 100% 100% / 10px 1.5px no-repeat,
+    linear-gradient(var(--vc-cyan), var(--vc-cyan)) 100% 100% / 1.5px 10px no-repeat;
+  --vc-dither-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' viewBox='0 0 4 4'%3E%3Crect x='0' y='0' width='1' height='1' fill='rgba(89,224,255,0.04)'/%3E%3Crect x='2' y='2' width='1' height='1' fill='rgba(89,224,255,0.04)'/%3E%3C/svg%3E");
   --font-display: "Oxanium", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Kode Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -38,7 +47,6 @@ button { font: inherit; min-height: 44px; color: inherit; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--vc-cyan); outline-offset: 2px; }
 [hidden] { display: none !important; }
 
-/* Custom tactical cursor suppression on fine pointer devices */
 @media (hover: hover) and (pointer: fine) {
   .vc-cursor-enabled,
   .vc-cursor-enabled * {
@@ -47,23 +55,20 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--vc-cyan); o
 }
 
 /* ============================================================
-   Astrodither surface patterns & shared telemetry primitives
+   Unified Precision Frame & Tactical Rail Primitives
    ============================================================ */
 
-.vc-dither-surface {
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' viewBox='0 0 4 4'%3E%3Crect x='0' y='0' width='1' height='1' fill='rgba(89,224,255,0.06)'/%3E%3Crect x='2' y='2' width='1' height='1' fill='rgba(89,224,255,0.06)'/%3E%3Crect x='2' y='0' width='1' height='1' fill='rgba(146,209,230,0.03)'/%3E%3Crect x='0' y='2' width='1' height='1' fill='rgba(146,209,230,0.03)'/%3E%3C/svg%3E");
-  background-repeat: repeat;
+.vc-frame {
+  background-color: var(--vc-glass);
+  background-image: var(--vc-frame-ticks), var(--vc-dither-bg);
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat;
+  border: 1px solid var(--vc-line);
+  border-radius: 2px;
 }
 
-.vc-scanlines {
-  background-image: repeating-linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0) 0px,
-    rgba(255, 255, 255, 0) 2px,
-    rgba(5, 8, 18, 0.22) 3px,
-    rgba(5, 8, 18, 0.22) 4px
-  );
+.vc-dither-surface {
+  background-image: var(--vc-dither-bg);
+  background-repeat: repeat;
 }
 
 .vc-keycap {
@@ -74,9 +79,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--vc-cyan); o
   min-width: 22px;
   height: 20px;
   background: rgba(89, 224, 255, 0.08);
-  border: 1px solid rgba(89, 224, 255, 0.38);
-  box-shadow: inset 0 -2px 0 rgba(89, 224, 255, 0.2);
-  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+  border: 1px solid rgba(89, 224, 255, 0.35);
+  border-radius: 2px;
+  box-shadow: inset 0 -2px 0 rgba(89, 224, 255, 0.18);
   font-family: var(--font-mono);
   font-size: 9.5px;
   font-weight: 700;
@@ -88,9 +93,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--vc-cyan); o
 .vc-skeleton {
   position: relative;
   overflow: hidden;
-  background: rgba(89, 224, 255, 0.06);
+  background: rgba(89, 224, 255, 0.05);
   border: 1px solid rgba(89, 224, 255, 0.14);
-  clip-path: var(--vc-chamfer-sm);
+  border-radius: 2px;
 }
 
 .vc-skeleton::after {
@@ -117,6 +122,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--vc-cyan); o
   height: 4px;
   background: rgba(89, 224, 255, 0.18);
   border: 1px solid rgba(89, 224, 255, 0.28);
+  border-radius: 1px;
 }
 
 .vc-slider::-webkit-slider-thumb {
@@ -127,13 +133,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--vc-cyan); o
   margin-top: -7px;
   background: var(--vc-cyan);
   border: 1px solid var(--vc-ink);
-  box-shadow: 0 0 10px rgba(89, 224, 255, 0.7);
-  clip-path: polygon(3px 0, 100% 0, 100% calc(100% - 3px), calc(100% - 3px) 100%, 0 100%, 0 3px);
+  border-radius: 2px;
+  box-shadow: 0 0 10px rgba(89, 224, 255, 0.65);
   transition: transform 120ms var(--vc-ease-snap), background 120ms ease;
 }
 
 .vc-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.12);
+  transform: scale(1.1);
   background: var(--vc-ink);
 }
 
@@ -141,6 +147,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--vc-cyan); o
   height: 4px;
   background: rgba(89, 224, 255, 0.18);
   border: 1px solid rgba(89, 224, 255, 0.28);
+  border-radius: 1px;
 }
 
 .vc-slider::-moz-range-thumb {
@@ -148,8 +155,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--vc-cyan); o
   height: 16px;
   background: var(--vc-cyan);
   border: 1px solid var(--vc-ink);
-  border-radius: 0;
-  box-shadow: 0 0 10px rgba(89, 224, 255, 0.7);
+  border-radius: 2px;
+  box-shadow: 0 0 10px rgba(89, 224, 255, 0.65);
 }
 
 /* ============================================================
@@ -221,24 +228,23 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--vc-cyan); o
 
 .vc-modal {
   position: relative;
-  width: min(560px, 100%);
+  width: min(580px, 100%);
   max-height: min(84vh, 660px);
   display: flex;
   flex-direction: column;
-  background: var(--vc-glass);
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' viewBox='0 0 4 4'%3E%3Crect x='0' y='0' width='1' height='1' fill='rgba(89,224,255,0.045)'/%3E%3Crect x='2' y='2' width='1' height='1' fill='rgba(89,224,255,0.045)'/%3E%3C/svg%3E");
+  background-color: var(--vc-glass);
+  background-image: var(--vc-frame-ticks), var(--vc-dither-bg);
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat;
   backdrop-filter: blur(18px);
   border: 1px solid var(--vc-line);
-  clip-path: var(--vc-chamfer-md);
+  border-radius: 2px;
   box-shadow:
     0 24px 64px rgba(0, 0, 0, 0.72),
-    0 0 28px rgba(89, 224, 255, 0.12),
-    inset 0 1px 0 rgba(89, 224, 255, 0.35);
+    0 0 26px rgba(89, 224, 255, 0.1);
   color: var(--vc-ink);
   font-family: var(--font-mono);
   overflow: hidden;
-  animation: vc-modal-in 210ms var(--vc-ease-snap);
+  animation: vc-modal-in 200ms var(--vc-ease-snap);
 }
 
 .vc-modal--narrow {
@@ -246,7 +252,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--vc-cyan); o
 }
 
 @keyframes vc-modal-in {
-  from { opacity: 0; transform: translateY(12px) scale(0.97); }
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes vc-dropdown-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
@@ -257,7 +268,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--vc-cyan); o
   gap: 10px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--vc-line-soft);
-  background: linear-gradient(90deg, rgba(89, 224, 255, 0.14), rgba(89, 224, 255, 0.02) 70%);
+  background: rgba(89, 224, 255, 0.05);
 }
 
 .vc-modal-title {
@@ -284,7 +295,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--vc-cyan); o
   justify-content: center;
   background: rgba(89, 224, 255, 0.05);
   border: 1px solid var(--vc-line-soft);
-  clip-path: var(--vc-chamfer-sm);
+  border-radius: 2px;
   color: var(--vc-muted);
   font-family: var(--font-display);
   font-size: 14px;
@@ -306,7 +317,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--vc-cyan); o
   display: flex;
   border-bottom: 1px solid var(--vc-line-soft);
   overflow-x: auto;
-  background: rgba(3, 6, 14, 0.55);
+  background: rgba(3, 6, 14, 0.6);
 }
 
 .vc-modal-tab {
@@ -360,16 +371,19 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--vc-cyan); o
   color: var(--vc-cyan);
 }
 
+/* Tactical Rail CTA Button */
 .vc-modal-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   min-height: 36px;
   padding: 0 14px;
-  background: rgba(89, 224, 255, 0.09);
-  border: 1px solid var(--vc-line);
-  clip-path: var(--vc-chamfer-sm);
+  background: rgba(89, 224, 255, 0.07);
+  border: 1px solid rgba(89, 224, 255, 0.28);
+  border-left: 3px solid var(--vc-cyan);
+  border-radius: 2px;
   color: var(--vc-cyan);
   font-family: var(--font-display);
   font-size: 10.5px;
@@ -381,18 +395,19 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--vc-cyan); o
     background 140ms var(--vc-ease-snap),
     border-color 140ms var(--vc-ease-snap),
     box-shadow 140ms var(--vc-ease-snap),
-    transform 120ms var(--vc-ease-snap);
+    color 140ms ease,
+    transform 100ms var(--vc-ease-snap);
 }
 
 .vc-modal-btn:hover:not(:disabled) {
-  background: rgba(89, 224, 255, 0.22);
+  background: rgba(89, 224, 255, 0.18);
   border-color: var(--vc-cyan);
-  box-shadow: 0 0 16px rgba(89, 224, 255, 0.22);
-  transform: translateY(-1px);
+  color: var(--vc-ink);
+  box-shadow: 0 0 14px rgba(89, 224, 255, 0.2);
 }
 
 .vc-modal-btn:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 
 .vc-modal-btn:disabled {

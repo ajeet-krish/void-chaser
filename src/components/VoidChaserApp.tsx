@@ -63,10 +63,10 @@ const APP_STYLE = `
   height: 36px;
   min-height: 36px;
   padding: 0 9px;
-  background: rgba(5, 10, 22, 0.72);
+  background: rgba(6, 11, 22, 0.78);
   backdrop-filter: blur(8px);
   border: 1px solid rgba(89, 224, 255, 0.24);
-  clip-path: var(--vc-chamfer-sm);
+  border-radius: 2px;
   color: #9bb0cf;
   font-family: var(--font-display);
   font-size: 10.5px;
@@ -80,21 +80,22 @@ const APP_STYLE = `
     border-color 140ms var(--vc-ease-snap),
     background 140ms ease,
     box-shadow 140ms ease,
-    transform 120ms var(--vc-ease-snap);
+    transform 100ms var(--vc-ease-snap);
 }
 .sf-quick-btn:hover {
   color: #59e0ff;
   border-color: #59e0ff;
   background: rgba(89, 224, 255, 0.14);
-  box-shadow: 0 0 12px rgba(89, 224, 255, 0.22);
+  box-shadow: 0 0 12px rgba(89, 224, 255, 0.2);
 }
 .sf-quick-btn:active {
-  transform: scale(0.95);
+  transform: scale(0.96);
 }
 .sf-quick-btn[aria-expanded="true"],
 .sf-quick-btn[data-active="true"] {
   color: #59e0ff;
   border-color: #59e0ff;
+  border-left: 2px solid #59e0ff;
   background: rgba(89, 224, 255, 0.18);
 }
 .sf-music {

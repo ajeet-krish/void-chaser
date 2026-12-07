@@ -53,10 +53,11 @@ const STYLES = `
   flex-direction: column;
   align-items: center;
   padding: 8px 22px 10px;
-  background: rgba(5, 10, 22, 0.56);
+  background-color: rgba(6, 11, 22, 0.72);
+  background-image: var(--vc-frame-ticks), var(--vc-dither-bg);
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat;
   border: 1px solid var(--hud-line-soft);
-  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%, 0 10px);
-  box-shadow: inset 0 1px 0 rgba(89, 224, 255, 0.28);
+  border-radius: 2px;
 }
 
 .hud-score-head {
@@ -338,27 +339,6 @@ const STYLES = `
   max-width: min(440px, calc(100vw - 48px));
 }
 
-.hud-title-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 9px;
-  background: rgba(89, 224, 255, 0.08);
-  border: 1px solid rgba(89, 224, 255, 0.28);
-  clip-path: var(--vc-chamfer-sm);
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.2em;
-  color: var(--hud-cyan);
-}
-
-.hud-title-dot {
-  width: 6px;
-  height: 6px;
-  background: var(--hud-cyan);
-  box-shadow: 0 0 8px var(--hud-cyan);
-}
-
 .hud-title-name {
   font-family: var(--font-display);
   font-weight: 700;
@@ -380,9 +360,11 @@ const STYLES = `
   gap: 8px;
   width: min(310px, 100%);
   padding: 10px 12px;
-  background: rgba(5, 10, 22, 0.68);
+  background-color: rgba(6, 11, 22, 0.78);
+  background-image: var(--vc-frame-ticks), var(--vc-dither-bg);
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat;
   border: 1px solid var(--hud-line-soft);
-  clip-path: var(--vc-chamfer-sm);
+  border-radius: 2px;
 }
 
 .hud-ship-picker {
@@ -423,26 +405,26 @@ const STYLES = `
   height: 36px;
   min-height: 36px;
   padding: 0;
-  background: rgba(5, 10, 22, 0.72);
-  border: 1px solid rgba(89, 224, 255, 0.3);
-  clip-path: var(--vc-chamfer-sm);
+  background: rgba(6, 11, 22, 0.8);
+  border: 1px solid rgba(89, 224, 255, 0.28);
+  border-radius: 2px;
   color: var(--hud-cyan);
   cursor: pointer;
   transition:
     background 140ms var(--vc-ease-snap),
     border-color 140ms var(--vc-ease-snap),
-    transform 120ms var(--vc-ease-snap),
+    transform 100ms var(--vc-ease-snap),
     box-shadow 140ms var(--vc-ease-snap);
 }
 
 .hud-layer .hud-ship-step:hover {
-  background: rgba(89, 224, 255, 0.18);
+  background: rgba(89, 224, 255, 0.16);
   border-color: var(--hud-cyan);
-  box-shadow: 0 0 12px rgba(89, 224, 255, 0.28);
+  box-shadow: 0 0 12px rgba(89, 224, 255, 0.24);
 }
 
 .hud-layer .hud-ship-step:active {
-  transform: scale(0.92);
+  transform: scale(0.95);
 }
 
 .hud-layer .hud-ship-step:focus-visible {
@@ -464,29 +446,38 @@ const STYLES = `
   color: var(--hud-steel);
 }
 
-.hud-card {
+.hud-card-stage {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  pointer-events: none;
+}
+
+.hud-card {
   box-sizing: border-box;
-  width: min(410px, calc(100% - 32px));
+  width: min(410px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
   padding: 18px 20px;
-  background: rgba(5, 10, 22, 0.88);
+  background-color: rgba(6, 11, 22, 0.9);
+  background-image: var(--vc-frame-ticks), var(--vc-dither-bg);
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat;
   backdrop-filter: blur(16px);
   border: 1px solid var(--hud-line);
-  clip-path: var(--vc-chamfer-md);
+  border-radius: 2px;
   box-shadow:
     0 24px 64px rgba(0, 0, 0, 0.72),
-    0 0 30px rgba(89, 224, 255, 0.12),
-    inset 0 1px 0 rgba(89, 224, 255, 0.35);
+    0 0 28px rgba(89, 224, 255, 0.1);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 13px;
   text-align: center;
   pointer-events: auto;
-  animation: vc-modal-in 210ms var(--vc-ease-snap);
+  animation: vc-modal-in 200ms var(--vc-ease-snap);
 }
 
 .hud-card-kicker {
@@ -511,7 +502,7 @@ const STYLES = `
   padding: 4px 14px;
   background: rgba(255, 216, 77, 0.12);
   border: 1px solid var(--hud-gold);
-  clip-path: var(--vc-chamfer-sm);
+  border-radius: 2px;
   font-family: var(--font-display);
   font-size: 11px;
   font-weight: 700;
@@ -560,9 +551,10 @@ const STYLES = `
   gap: 10px;
   min-height: 44px;
   padding: 0 18px;
-  background: rgba(89, 224, 255, 0.12);
-  border: 1px solid var(--hud-cyan);
-  clip-path: var(--vc-chamfer-sm);
+  background: rgba(89, 224, 255, 0.1);
+  border: 1px solid rgba(89, 224, 255, 0.36);
+  border-left: 3px solid var(--hud-cyan);
+  border-radius: 2px;
   color: var(--hud-white);
   font-family: var(--font-display);
   font-weight: 700;
@@ -570,23 +562,24 @@ const STYLES = `
   letter-spacing: 0.16em;
   text-transform: uppercase;
   cursor: pointer;
-  box-shadow: 0 0 20px rgba(89, 224, 255, 0.18);
+  box-shadow: 0 0 16px rgba(89, 224, 255, 0.14);
   transition:
     background 140ms var(--vc-ease-snap),
+    border-color 140ms var(--vc-ease-snap),
     box-shadow 140ms var(--vc-ease-snap),
-    transform 120ms var(--vc-ease-snap),
+    transform 100ms var(--vc-ease-snap),
     color 140ms ease;
 }
 
 .hud-layer .hud-cta:hover {
-  background: rgba(89, 224, 255, 0.24);
+  background: rgba(89, 224, 255, 0.22);
+  border-color: var(--hud-cyan);
   color: var(--hud-cyan);
-  box-shadow: 0 0 24px rgba(89, 224, 255, 0.34);
-  transform: translateY(-1px);
+  box-shadow: 0 0 22px rgba(89, 224, 255, 0.28);
 }
 
 .hud-layer .hud-cta:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 
 .hud-layer .hud-cta:focus-visible {
@@ -639,7 +632,7 @@ const STYLES = `
   padding: 0 10px;
   background: rgba(3, 6, 14, 0.86);
   border: 1px solid var(--hud-line);
-  clip-path: var(--vc-chamfer-sm);
+  border-radius: 2px;
   color: var(--hud-white);
   font-family: var(--font-mono);
   font-size: 12.5px;
@@ -663,9 +656,10 @@ const STYLES = `
 .hud-layer .hud-board-save {
   min-height: 40px;
   padding: 0 14px;
-  background: rgba(89, 224, 255, 0.14);
-  border: 1px solid var(--hud-cyan);
-  clip-path: var(--vc-chamfer-sm);
+  background: rgba(89, 224, 255, 0.1);
+  border: 1px solid rgba(89, 224, 255, 0.35);
+  border-left: 3px solid var(--hud-cyan);
+  border-radius: 2px;
   color: var(--hud-cyan);
   font-family: var(--font-display);
   font-size: 11px;
@@ -673,15 +667,15 @@ const STYLES = `
   letter-spacing: 0.14em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: background 140ms ease, transform 120ms var(--vc-ease-snap);
+  transition: background 140ms ease, transform 100ms var(--vc-ease-snap);
 }
 
 .hud-layer .hud-board-save:hover:not(:disabled) {
-  background: rgba(89, 224, 255, 0.26);
+  background: rgba(89, 224, 255, 0.22);
 }
 
 .hud-layer .hud-board-save:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(0.98);
 }
 
 .hud-layer .hud-board-save:focus-visible {
@@ -818,9 +812,9 @@ const STYLES = `
   left: 50%;
   transform: translateX(-50%);
   padding: 5px 14px;
-  background: rgba(5, 10, 22, 0.82);
+  background: rgba(6, 11, 22, 0.86);
   border: 1px solid rgba(89, 224, 255, 0.55);
-  clip-path: var(--vc-chamfer-sm);
+  border-radius: 2px;
   font-family: var(--font-display);
   font-size: 12px;
   font-weight: 700;
@@ -859,9 +853,11 @@ const STYLES = `
   align-items: center;
   gap: 3px;
   padding: 7px 14px;
-  background: rgba(5, 11, 24, 0.78);
-  border: 1px solid rgba(89, 224, 255, 0.22);
-  clip-path: var(--vc-chamfer-sm);
+  background-color: rgba(6, 11, 22, 0.8);
+  background-image: var(--vc-frame-ticks), var(--vc-dither-bg);
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat;
+  border: 1px solid rgba(89, 224, 255, 0.24);
+  border-radius: 2px;
 }
 
 .hud-ship-trait-name {
@@ -900,8 +896,9 @@ const STYLES = `
   min-height: 44px;
   padding: 0 14px;
   background: rgba(89, 224, 255, 0.07);
-  border: 1px solid rgba(89, 224, 255, 0.3);
-  clip-path: var(--vc-chamfer-sm);
+  border: 1px solid rgba(89, 224, 255, 0.28);
+  border-left: 3px solid var(--hud-cyan);
+  border-radius: 2px;
   color: var(--hud-cyan);
   font-family: var(--font-display);
   font-size: 11px;
@@ -909,7 +906,7 @@ const STYLES = `
   letter-spacing: 0.16em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: background 140ms ease, border-color 140ms ease, transform 120ms var(--vc-ease-snap);
+  transition: background 140ms ease, border-color 140ms ease, transform 100ms var(--vc-ease-snap);
 }
 
 .hud-debrief-btn:hover {
@@ -918,7 +915,7 @@ const STYLES = `
 }
 
 .hud-debrief-btn:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 
 @keyframes hud-flash-cycle {
@@ -1117,7 +1114,7 @@ export default function HUD() {
         lastRunStateRef.current = r.state;
         lastBestRef.current = r.bestScore;
         setLive(snapshotOf(r));
-        if (stateChanged && (r.state === "crashed" || r.state === "ready")) {
+        if (stateChanged && r.state === "ready") {
           fetchGlobalBoard().then((res) => {
             setBoard(res.entries);
             setBoardSource(res.source);
@@ -1378,10 +1375,6 @@ export default function HUD() {
       {live.state === "ready" && (
         <>
           <div className="hud-title">
-            <div className="hud-title-kicker">
-              <span className="hud-title-dot" aria-hidden="true" />
-              <span>TELEMETRY LINK // ONLINE</span>
-            </div>
             <div className="hud-title-name">VOID CHASER</div>
             <button
               type="button"
@@ -1393,7 +1386,7 @@ export default function HUD() {
               <span className="vc-keycap">SPACE</span>
             </button>
             {previewBoard.length > 0 && (
-              <div className="hud-title-board vc-dither-surface">
+              <div className="hud-title-board">
                 <div className="hud-micro">
                   TOP 5
                   <span className="hud-board-source">{boardSource === "global" ? "GLOBAL" : "LOCAL"}</span>
@@ -1442,7 +1435,7 @@ export default function HUD() {
                 </svg>
               </button>
             </div>
-            <div className="hud-ship-trait vc-dither-surface">
+            <div className="hud-ship-trait">
               <span className="hud-ship-trait-name">{ship.trait.label}</span>
               <span className="hud-ship-trait-desc">{ship.trait.summary}</span>
             </div>
@@ -1459,9 +1452,10 @@ export default function HUD() {
       )}
 
       {live.state === "crashed" && (
-        <section className="hud-card vc-dither-surface" aria-label="Run summary">
-          <div className="hud-card-kicker">SIGNAL LOST // TELEMETRY ARCHIVED</div>
-          <div className="hud-card-title">FLIGHT ENDED</div>
+        <div className="hud-card-stage">
+          <section className="hud-card" aria-label="Run summary">
+            <div className="hud-card-kicker">SIGNAL LOST</div>
+            <div className="hud-card-title">FLIGHT ENDED</div>
           {newBest && <div className="hud-newbest">NEW RECORD</div>}
           <div className="hud-stats">
             <div className="hud-stat">
@@ -1560,7 +1554,8 @@ export default function HUD() {
               </div>
             )}
           </div>
-        </section>
+          </section>
+        </div>
       )}
     </div>
   );

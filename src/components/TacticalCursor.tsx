@@ -15,63 +15,87 @@ const STYLES = `
   position: fixed;
   top: 0;
   left: 0;
-  width: 6px;
-  height: 6px;
-  margin-left: -3px;
-  margin-top: -3px;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  margin-top: -2.5px;
   background: var(--vc-cyan, #59e0ff);
-  box-shadow: 0 0 8px rgba(89, 224, 255, 0.85);
-  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  box-shadow: 0 0 8px rgba(89, 224, 255, 0.9);
+  transform-origin: center;
   will-change: transform, opacity;
-  transition: opacity 160ms ease;
+  transition: opacity 150ms ease;
 }
 
-.vc-cursor-ring {
+.vc-cursor-reticle {
   position: fixed;
   top: 0;
   left: 0;
-  width: 28px;
-  height: 28px;
-  margin-left: -14px;
-  margin-top: -14px;
-  border: 1px solid rgba(89, 224, 255, 0.55);
-  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  width: 26px;
+  height: 26px;
+  margin-left: -13px;
+  margin-top: -13px;
   display: flex;
   align-items: center;
   justify-content: center;
-  will-change: transform, width, height, opacity;
+  will-change: transform, opacity;
+  transition: opacity 150ms ease;
+}
+
+.vc-cursor-brackets {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--vc-cyan, #59e0ff), var(--vc-cyan, #59e0ff)),
+    linear-gradient(var(--vc-cyan, #59e0ff), var(--vc-cyan, #59e0ff)),
+    linear-gradient(var(--vc-cyan, #59e0ff), var(--vc-cyan, #59e0ff)),
+    linear-gradient(var(--vc-cyan, #59e0ff), var(--vc-cyan, #59e0ff)),
+    linear-gradient(var(--vc-cyan, #59e0ff), var(--vc-cyan, #59e0ff)),
+    linear-gradient(var(--vc-cyan, #59e0ff), var(--vc-cyan, #59e0ff)),
+    linear-gradient(var(--vc-cyan, #59e0ff), var(--vc-cyan, #59e0ff)),
+    linear-gradient(var(--vc-cyan, #59e0ff), var(--vc-cyan, #59e0ff));
+  background-position:
+    0 0, 0 0,
+    100% 0, 100% 0,
+    0 100%, 0 100%,
+    100% 100%, 100% 100%;
+  background-size:
+    6px 1.5px, 1.5px 6px,
+    6px 1.5px, 1.5px 6px,
+    6px 1.5px, 1.5px 6px,
+    6px 1.5px, 1.5px 6px;
+  background-repeat: no-repeat;
+  opacity: 0.72;
   transition:
-    border-color 140ms ease,
-    background 140ms ease,
-    opacity 160ms ease;
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 140ms ease,
+    filter 140ms ease;
 }
 
-.vc-cursor-ring[data-locked="true"] {
-  border-color: var(--vc-cyan, #59e0ff);
-  background: rgba(89, 224, 255, 0.08);
-  box-shadow: 0 0 14px rgba(89, 224, 255, 0.25);
+.vc-cursor-reticle[data-locked="true"] .vc-cursor-brackets {
+  transform: scale(1.32) rotate(45deg);
+  opacity: 1;
+  filter: drop-shadow(0 0 6px rgba(89, 224, 255, 0.75));
 }
 
-.vc-cursor-ring[data-orbit="true"] {
-  width: 38px;
-  height: 24px;
-  margin-left: -19px;
-  margin-top: -12px;
-  border-color: rgba(146, 209, 230, 0.78);
+.vc-cursor-reticle[data-orbit="true"] .vc-cursor-brackets {
+  transform: scale(1.24, 0.88);
+  opacity: 0.88;
 }
 
 .vc-cursor-orbit-glyph {
   font-family: var(--font-mono, monospace);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.24em;
   color: var(--vc-cyan, #59e0ff);
   opacity: 0;
-  transition: opacity 120ms ease;
+  transform: scale(0.85);
+  transition: opacity 120ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.vc-cursor-ring[data-orbit="true"] .vc-cursor-orbit-glyph {
+.vc-cursor-reticle[data-orbit="true"] .vc-cursor-orbit-glyph {
   opacity: 1;
+  transform: scale(1);
 }
 
 @media (prefers-reduced-motion: reduce), (hover: none), (pointer: coarse) {
@@ -87,7 +111,7 @@ const INTERACTIVE_SELECTOR =
 export default function TacticalCursor() {
   const [enabled, setEnabled] = useState(false);
   const dotRef = useRef<HTMLDivElement>(null);
-  const ringRef = useRef<HTMLDivElement>(null);
+  const reticleRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -119,7 +143,7 @@ export default function TacticalCursor() {
     let ringY = -100;
     let pressed = false;
     let visible = false;
-    let lockedEl: HTMLElement | null = null;
+    let isLocked = false;
     let rafId = 0;
 
     const onPointerMove = (e: PointerEvent) => {
@@ -133,7 +157,7 @@ export default function TacticalCursor() {
         e.target instanceof HTMLElement
           ? e.target.closest<HTMLElement>(INTERACTIVE_SELECTOR)
           : null;
-      lockedEl = el && !el.hasAttribute("disabled") ? el : null;
+      isLocked = Boolean(el && !el.hasAttribute("disabled"));
     };
 
     const onPointerDown = () => {
@@ -151,44 +175,30 @@ export default function TacticalCursor() {
     const tick = () => {
       rafId = requestAnimationFrame(tick);
       const dot = dotRef.current;
-      const ring = ringRef.current;
-      if (!dot || !ring) return;
+      const reticle = reticleRef.current;
+      if (!dot || !reticle) return;
 
       const mode = cursorModeSnapshot();
       const hidden = !visible || mode === "flight-hidden";
       dot.style.opacity = hidden ? "0" : "1";
-      ring.style.opacity = hidden ? "0" : "1";
+      reticle.style.opacity = hidden ? "0" : "1";
 
-      dot.style.transform = `translate3d(${targetX}px, ${targetY}px, 0) scale(${pressed ? 0.75 : 1})`;
+      dot.style.transform = `translate3d(${targetX}px, ${targetY}px, 0) rotate(45deg) scale(${pressed ? 0.75 : 1})`;
 
-      if (lockedEl && document.contains(lockedEl)) {
-        const rect = lockedEl.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
-        ringX += (cx - ringX) * 0.28;
-        ringY += (cy - ringY) * 0.28;
-        const w = Math.min(rect.width + 10, 220);
-        const h = Math.min(rect.height + 8, 72);
-        ring.style.width = `${w}px`;
-        ring.style.height = `${h}px`;
-        ring.style.marginLeft = `${-w / 2}px`;
-        ring.style.marginTop = `${-h / 2}px`;
-        ring.dataset.locked = "true";
-        ring.dataset.orbit = "false";
+      if (ringX < -50) {
+        ringX = targetX;
+        ringY = targetY;
       } else {
-        ringX += (targetX - ringX) * 0.22;
-        ringY += (targetY - ringY) * 0.22;
-        const isOrbit = mode === "orbit" || mode === "orbit-drag";
-        ring.style.width = "";
-        ring.style.height = "";
-        ring.style.marginLeft = "";
-        ring.style.marginTop = "";
-        ring.dataset.locked = "false";
-        ring.dataset.orbit = isOrbit ? "true" : "false";
+        ringX += (targetX - ringX) * 0.24;
+        ringY += (targetY - ringY) * 0.24;
       }
 
+      const isOrbit = !isLocked && (mode === "orbit" || mode === "orbit-drag");
+      reticle.dataset.locked = isLocked ? "true" : "false";
+      reticle.dataset.orbit = isOrbit ? "true" : "false";
+
       const ringScale = pressed ? 0.84 : 1;
-      ring.style.transform = `translate3d(${ringX}px, ${ringY}px, 0) scale(${ringScale})`;
+      reticle.style.transform = `translate3d(${ringX}px, ${ringY}px, 0) scale(${ringScale})`;
     };
 
     window.addEventListener("pointermove", onPointerMove, { passive: true });
@@ -213,7 +223,8 @@ export default function TacticalCursor() {
   return (
     <div className="vc-cursor-root" aria-hidden="true">
       <style>{STYLES}</style>
-      <div ref={ringRef} className="vc-cursor-ring" data-locked="false" data-orbit="false">
+      <div ref={reticleRef} className="vc-cursor-reticle" data-locked="false" data-orbit="false">
+        <span className="vc-cursor-brackets" />
         <span className="vc-cursor-orbit-glyph">&lt;&gt;</span>
       </div>
       <div ref={dotRef} className="vc-cursor-dot" />
