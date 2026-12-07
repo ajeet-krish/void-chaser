@@ -1,8 +1,8 @@
 # Void Chaser
 
-**Subway Surfers in Space: Zero-Install 3D Endless Arcade Space Dash**
+**Subway Surfers in Space: Browser 3D Endless Arcade Space Dash**
 
-**Live Demo:** [Play Void Chaser on Santai](https://factsheet-stimulus-parched-swear.artifacts.sant.ai)
+**Live Game:** [Play Void Chaser on Santai](https://factsheet-stimulus-parched-swear.artifacts.sant.ai)
 
 > **[Hero Screenshot Placeholder]**
 > `![Void Chaser Gameplay Hero](docs/media/hero-placeholder.png)`
