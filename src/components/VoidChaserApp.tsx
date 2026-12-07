@@ -28,10 +28,13 @@ import {
   subscribeGraphics,
   toggleGraphicsMode,
 } from "../game/graphics";
+import { playUiClickSfx, playUiHoverSfx, playUiToggleSfx } from "../game/sfx";
 import FlightDirector, { type DirectorTab } from "./FlightDirector";
+import GlitchOverlay from "./GlitchOverlay";
 import HUD from "./HUD";
 import InfoModal from "./InfoModal";
 import LeaderboardModal from "./LeaderboardModal";
+import TacticalCursor from "./TacticalCursor";
 
 const SolarSystemCanvas = dynamic(
   () => import("../scene/SolarSystemCanvas"),
@@ -55,27 +58,44 @@ const APP_STYLE = `
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
   min-width: 38px;
   height: 36px;
-  padding: 0 8px;
-  background: rgba(6, 12, 26, 0.56);
+  min-height: 36px;
+  padding: 0 9px;
+  background: rgba(5, 10, 22, 0.72);
   backdrop-filter: blur(8px);
-  border: 1px solid rgba(89, 224, 255, 0.2);
-  border-radius: 2px;
-  color: #8fa0be;
-  font-family: var(--font-mono);
-  font-size: 11px;
+  border: 1px solid rgba(89, 224, 255, 0.24);
+  clip-path: var(--vc-chamfer-sm);
+  color: #9bb0cf;
+  font-family: var(--font-display);
+  font-size: 10.5px;
   font-weight: 600;
   line-height: 1;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
+  transition:
+    color 140ms var(--vc-ease-snap),
+    border-color 140ms var(--vc-ease-snap),
+    background 140ms ease,
+    box-shadow 140ms ease,
+    transform 120ms var(--vc-ease-snap);
 }
 .sf-quick-btn:hover {
   color: #59e0ff;
   border-color: #59e0ff;
-  background: rgba(89, 224, 255, 0.12);
+  background: rgba(89, 224, 255, 0.14);
+  box-shadow: 0 0 12px rgba(89, 224, 255, 0.22);
+}
+.sf-quick-btn:active {
+  transform: scale(0.95);
+}
+.sf-quick-btn[aria-expanded="true"],
+.sf-quick-btn[data-active="true"] {
+  color: #59e0ff;
+  border-color: #59e0ff;
+  background: rgba(89, 224, 255, 0.18);
 }
 .sf-music {
   display: inline-flex;
@@ -83,11 +103,8 @@ const APP_STYLE = `
   gap: 6px;
 }
 .sf-music-slider {
-  width: 68px;
+  width: 72px;
   height: 36px;
-  background: transparent;
-  cursor: pointer;
-  accent-color: #59e0ff;
 }
 
 /* Pause / Settings modal internals */
@@ -201,12 +218,15 @@ const APP_STYLE = `
 }
 `;
 
+type ActiveModal = "none" | "rules" | "info" | "leaderboard";
+
 export default function VoidChaserApp() {
   const [directorOpen, setDirectorOpen] = useState(false);
   const [directorTab, setDirectorTab] = useState<DirectorTab>("debrief");
-  const [rulesOpen, setRulesOpen] = useState(false);
-  const [infoOpen, setInfoOpen] = useState(false);
-  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const [activeModal, setActiveModal] = useState<ActiveModal>("none");
+  const rulesOpen = activeModal === "rules";
+  const infoOpen = activeModal === "info";
+  const leaderboardOpen = activeModal === "leaderboard";
   const paused = useSyncExternalStore(subscribePause, isPaused, isPaused);
   const music = useSyncExternalStore(
     subscribeMusic,
@@ -234,18 +254,30 @@ export default function VoidChaserApp() {
   }, []);
 
   const closeRules = (): void => {
-    setRulesOpen(false);
+    playUiClickSfx();
+    setActiveModal("none");
     rulesToggleRef.current?.focus();
   };
 
+  const toggleModal = (target: Exclude<ActiveModal, "none">): void => {
+    setActiveModal((prev) => {
+      const next = prev === target ? "none" : target;
+      playUiToggleSfx(next !== "none");
+      return next;
+    });
+  };
+
   const resumeFromMenu = (): void => {
+    playUiToggleSfx(false);
     setPaused(false);
     pauseToggleRef.current?.focus();
   };
 
   const quitToTitle = (): void => {
+    playUiClickSfx();
     restart(mainRunner());
     setPaused(false);
+    setActiveModal("none");
     pauseToggleRef.current?.focus();
   };
 
@@ -345,10 +377,17 @@ export default function VoidChaserApp() {
             className="sf-quick-btn"
             aria-label={muted ? "Unmute music" : "Mute music"}
             aria-pressed={!muted}
-            style={{ opacity: muted ? 0.45 : 1 }}
-            onClick={toggleMusicMute}
+            style={{ opacity: muted ? 0.5 : 1 }}
+            onMouseEnter={() => playUiHoverSfx()}
+            onClick={() => {
+              playUiToggleSfx(muted);
+              toggleMusicMute();
+            }}
           >
-            ♪
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3 6.5H6L9.5 3.5V12.5L6 9.5H3V6.5Z" stroke="currentColor" strokeWidth="1.4" />
+              {!muted && <path d="M11.5 5.5C12.5 6.8 12.5 9.2 11.5 10.5" stroke="currentColor" strokeWidth="1.4" />}
+            </svg>
           </button>
           <input
             type="range"
@@ -357,7 +396,7 @@ export default function VoidChaserApp() {
             step={0.05}
             value={volume}
             aria-label="Music volume"
-            className="sf-music-slider"
+            className="sf-music-slider vc-slider"
             onChange={(event): void => {
               if (muted) {
                 toggleMusicMute();
@@ -371,18 +410,23 @@ export default function VoidChaserApp() {
           className="sf-quick-btn"
           aria-label="Leaderboard"
           aria-expanded={leaderboardOpen}
-          onClick={(): void => setLeaderboardOpen((open) => !open)}
+          onMouseEnter={() => playUiHoverSfx()}
+          onClick={(): void => toggleModal("leaderboard")}
         >
-          RANKS
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2 13H14M4 13V8H6.5V13M7.5 13V4H10V13M11 13V6.5H13.5V13" stroke="currentColor" strokeWidth="1.3" />
+          </svg>
+          <span>RANKS</span>
         </button>
         <button
           type="button"
           className="sf-quick-btn"
           aria-label="About and credits"
           aria-expanded={infoOpen}
-          onClick={(): void => setInfoOpen((open) => !open)}
+          onMouseEnter={() => playUiHoverSfx()}
+          onClick={(): void => toggleModal("info")}
         >
-          INFO
+          <span>INFO</span>
         </button>
         <button
           type="button"
@@ -390,29 +434,40 @@ export default function VoidChaserApp() {
           aria-label="Rules"
           aria-expanded={rulesOpen}
           ref={rulesToggleRef}
-          onClick={(): void => setRulesOpen((open) => !open)}
+          onMouseEnter={() => playUiHoverSfx()}
+          onClick={(): void => toggleModal("rules")}
         >
-          ?
+          <span>?</span>
         </button>
         <button
           type="button"
           className="sf-quick-btn"
           aria-label="Pause"
+          data-active={paused ? "true" : "false"}
           ref={pauseToggleRef}
+          onMouseEnter={() => playUiHoverSfx()}
           onClick={(): void => {
+            playUiToggleSfx(!paused);
             togglePause(mainRunner().state === "flying");
           }}
         >
-          ||
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect x="4" y="3" width="2.5" height="10" fill="currentColor" />
+            <rect x="9.5" y="3" width="2.5" height="10" fill="currentColor" />
+          </svg>
         </button>
         <button
           type="button"
           className="sf-quick-btn"
           aria-label="Flight Director Overlay"
           aria-expanded={directorOpen}
-          onClick={(): void => setDirectorOpen((open) => !open)}
+          onMouseEnter={() => playUiHoverSfx()}
+          onClick={(): void => {
+            playUiToggleSfx(!directorOpen);
+            setDirectorOpen((open) => !open);
+          }}
         >
-          HUD
+          <span>HUD</span>
         </button>
       </div>
 
@@ -448,7 +503,7 @@ export default function VoidChaserApp() {
         onClose={(): void => setDirectorOpen(false)}
       />
 
-      {paused && !rulesOpen && !leaderboardOpen ? (
+      {paused && activeModal === "none" ? (
         <div
           className="vc-modal-overlay"
           ref={pauseOverlayRef}
@@ -490,7 +545,7 @@ export default function VoidChaserApp() {
                     step={0.05}
                     value={volume}
                     aria-label="Pause music volume"
-                    className="vc-pause-slider"
+                    className="vc-pause-slider vc-slider"
                     onChange={(event): void => {
                       if (muted) toggleMusicMute();
                       setMusicVolume(Number(event.target.value));
@@ -527,14 +582,22 @@ export default function VoidChaserApp() {
                 <button
                   type="button"
                   className="vc-modal-btn vc-modal-btn--full"
-                  onClick={(): void => setRulesOpen(true)}
+                  onMouseEnter={() => playUiHoverSfx()}
+                  onClick={(): void => {
+                    playUiClickSfx();
+                    setActiveModal("rules");
+                  }}
                 >
                   RULES &amp; LEGEND
                 </button>
                 <button
                   type="button"
                   className="vc-modal-btn vc-modal-btn--full"
-                  onClick={(): void => setLeaderboardOpen(true)}
+                  onMouseEnter={() => playUiHoverSfx()}
+                  onClick={(): void => {
+                    playUiClickSfx();
+                    setActiveModal("leaderboard");
+                  }}
                 >
                   GLOBAL LEADERBOARD
                 </button>
@@ -705,8 +768,10 @@ export default function VoidChaserApp() {
         </div>
       ) : null}
 
-      {infoOpen ? <InfoModal onClose={(): void => setInfoOpen(false)} /> : null}
-      {leaderboardOpen ? <LeaderboardModal onClose={(): void => setLeaderboardOpen(false)} /> : null}
+      {infoOpen ? <InfoModal onClose={(): void => setActiveModal("none")} /> : null}
+      {leaderboardOpen ? <LeaderboardModal onClose={(): void => setActiveModal("none")} /> : null}
+      <GlitchOverlay />
+      <TacticalCursor />
     </div>
   );
 }

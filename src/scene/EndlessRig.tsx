@@ -22,7 +22,14 @@ import {
   playRepairSfx,
   playGalaxyWarpSfx,
   playBountyCompleteSfx,
+  playGlitchBurstSfx,
 } from "../game/sfx";
+import {
+  consumeHitstop,
+  resetFeedback,
+  setCursorMode,
+  triggerImpact,
+} from "../game/feedback";
 import type { Runner, RunState, SteerIntent } from "../game/types";
 
 const FOV_BASE = 64;
@@ -54,6 +61,10 @@ const launchFrom = new THREE.Quaternion();
 const launchFromPos = new THREE.Vector3();
 const shipTargetPos = new THREE.Vector3();
 const LAUNCH_S = 0.7;
+const INPUT_BUFFER_S = 0.15;
+const LOOK_AHEAD_GAIN_X = 0.085;
+const LOOK_AHEAD_GAIN_Y = 0.06;
+const LOOK_AHEAD_DAMP = 6;
 const HOME_NDC_X = 0.38;
 const HOME_Y = 1.15;
 const HOME_MOBILE_Y = 0.8;
@@ -134,6 +145,11 @@ export default function EndlessRig() {
   const seedCounterRef = useRef(0);
   const traumaRef = useRef(0);
   const shakeTimeRef = useRef(0);
+  const launchBufferRef = useRef(0);
+  const restartBufferRef = useRef(0);
+  const leadXRef = useRef(0);
+  const leadYRef = useRef(0);
+  const pointerOverCanvasRef = useRef(false);
   const [engineOn, setEngineOn] = useState(false);
   const groupRef = useRef<THREE.Group>(null);
   const lightRigRef = useRef<THREE.Group>(null);
@@ -159,7 +175,14 @@ export default function EndlessRig() {
       if ((event.code === "KeyP" || event.code === "Escape") && !event.repeat) {
         togglePause(getRunner().state === "flying");
       }
-      if (event.code === "KeyR" && !event.repeat && !isPaused()) restart(getRunner());
+      if (event.code === "Space" && !event.repeat && !isPaused()) {
+        launchBufferRef.current = INPUT_BUFFER_S;
+      }
+      if (event.code === "KeyR" && !event.repeat && !isPaused()) {
+        restartBufferRef.current = INPUT_BUFFER_S;
+        restart(getRunner());
+        resetFeedback();
+      }
       keys.current[event.code] = true;
     };
 
@@ -200,7 +223,22 @@ export default function EndlessRig() {
     const onPointerDown = (event: PointerEvent) => {
       if (mainRunner().state !== "ready") return;
       dragging = true;
+      setCursorMode("orbit-drag");
       canvas.setPointerCapture?.(event.pointerId);
+    };
+
+    const onPointerEnter = () => {
+      pointerOverCanvasRef.current = true;
+      if (mainRunner().state === "ready") {
+        setCursorMode(dragging ? "orbit-drag" : "orbit");
+      }
+    };
+
+    const onPointerLeave = () => {
+      pointerOverCanvasRef.current = false;
+      if (!dragging) {
+        setCursorMode("default");
+      }
     };
 
     const onPointerMove = (event: PointerEvent) => {
@@ -211,17 +249,28 @@ export default function EndlessRig() {
 
     const onPointerUp = () => {
       dragging = false;
+      if (mainRunner().state === "ready" && pointerOverCanvasRef.current) {
+        setCursorMode("orbit");
+      } else {
+        setCursorMode("default");
+      }
     };
 
     const onWindowBlur = () => {
       dragging = false;
+      pointerOverCanvasRef.current = false;
+      setCursorMode("default");
     };
 
     const onVisibilityChange = () => {
       if (document.visibilityState !== "hidden") return;
       dragging = false;
+      pointerOverCanvasRef.current = false;
+      setCursorMode("default");
     };
 
+    canvas.addEventListener("pointerenter", onPointerEnter);
+    canvas.addEventListener("pointerleave", onPointerLeave);
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", onPointerUp);
@@ -229,6 +278,8 @@ export default function EndlessRig() {
     window.addEventListener("blur", onWindowBlur);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
+      canvas.removeEventListener("pointerenter", onPointerEnter);
+      canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
@@ -260,10 +311,14 @@ export default function EndlessRig() {
     if (dt > 0 && !isPaused()) {
       const streamState = getStream();
 
+      launchBufferRef.current = Math.max(0, launchBufferRef.current - dt);
+      restartBufferRef.current = Math.max(0, restartBufferRef.current - dt);
+
       if (runner.state === "ready" && lastStateForResetRef.current !== "ready") {
         resetStream(
           ((Date.now() & 0xffffffff) ^ ((seedCounterRef.current++) * 0x9e3779b1)) >>> 0
         );
+        resetFeedback();
         inspectYaw = 0;
         inspectPitch = 0;
         launchT = LAUNCH_S;
@@ -272,153 +327,179 @@ export default function EndlessRig() {
 
       const shipTrait = getSelectedShip().trait;
       const held = keys.current;
-      frameDist0 = runner.distance;
-      frameX0 = runner.lateralX;
-      frameY0 = runner.lateralY;
+      const startHeld = held.Space || launchBufferRef.current > 0;
 
-      steerScratch.dx = axis(held.KeyA || held.ArrowLeft, held.KeyD || held.ArrowRight);
-      steerScratch.dy = axis(held.KeyS || held.ArrowDown, held.KeyW || held.ArrowUp);
-      const startHeld = held.Space;
-      if (runner.state !== "ready" || startHeld) {
-        stepRunner(runner, dt, steerScratch, shipTrait.latSpeedMult);
+      if (runner.state === "crashed" && restartBufferRef.current > 0) {
+        restart(runner);
+        resetFeedback();
+        restartBufferRef.current = 0;
       }
 
-      if (runner.state !== lastStateRef.current) {
-        lastStateRef.current = runner.state;
-        if (runner.state === "flying") {
-          beginRun();
-          sampleAccum = 0;
-          const launchGroup = groupRef.current;
-          if (launchGroup) {
-            launchFrom.copy(launchGroup.quaternion);
-            launchFromPos.copy(launchGroup.position);
-          }
-          launchT = 0;
+      const simDt = consumeHitstop(dt);
+
+      if (simDt > 0) {
+        frameDist0 = runner.distance;
+        frameX0 = runner.lateralX;
+        frameY0 = runner.lateralY;
+
+        steerScratch.dx = axis(held.KeyA || held.ArrowLeft, held.KeyD || held.ArrowRight);
+        steerScratch.dy = axis(held.KeyS || held.ArrowDown, held.KeyW || held.ArrowUp);
+
+        if (runner.state === "flying" && (steerScratch.dx !== 0 || steerScratch.dy !== 0)) {
+          setCursorMode("flight-hidden");
         }
-        if (runner.state === "crashed") {
-          if (runner.score > runner.bestScore) {
-            runner.bestScore = runner.score;
-            saveBest(runner.score);
+
+        if (runner.state !== "ready" || startHeld) {
+          if (runner.state === "ready" && startHeld) {
+            launchBufferRef.current = 0;
           }
-          if (sampleAccum > 0) {
+          stepRunner(runner, simDt, steerScratch, shipTrait.latSpeedMult);
+        }
+
+        if (runner.state !== lastStateRef.current) {
+          lastStateRef.current = runner.state;
+          if (runner.state === "flying") {
+            beginRun();
+            sampleAccum = 0;
+            const launchGroup = groupRef.current;
+            if (launchGroup) {
+              launchFrom.copy(launchGroup.quaternion);
+              launchFromPos.copy(launchGroup.position);
+            }
+            launchT = 0;
+          }
+          if (runner.state === "crashed") {
+            if (runner.score > runner.bestScore) {
+              runner.bestScore = runner.score;
+              saveBest(runner.score);
+            }
+            if (sampleAccum > 0) {
+              sampleRun(sampleAccum, activeObstacles(streamState), streamState.activeCount);
+              sampleAccum = 0;
+            }
+            endRun(getStageState().index, runner.coins, runner.distance, runner.shield);
+          }
+          setEngineOn(runner.state === "flying" || runner.state === "crashed");
+        }
+
+        if (runner.state === "flying") {
+          sampleAccum += simDt;
+          if (sampleAccum >= 0.25) {
             sampleRun(sampleAccum, activeObstacles(streamState), streamState.activeCount);
+            const completedBounties = evaluateBounties(runner, getStageState().index);
+            for (const b of completedBounties) {
+              awardBountyBonus(runner, b.reward, b.title);
+              noteBountyCompleted();
+              playBountyCompleteSfx();
+            }
             sampleAccum = 0;
           }
-          endRun(getStageState().index, runner.coins, runner.distance, runner.shield);
         }
-        setEngineOn(runner.state === "flying" || runner.state === "crashed");
-      }
 
-      if (runner.state === "flying") {
-        sampleAccum += dt;
-        if (sampleAccum >= 0.25) {
-          sampleRun(sampleAccum, activeObstacles(streamState), streamState.activeCount);
-          const completedBounties = evaluateBounties(runner, getStageState().index);
-          for (const b of completedBounties) {
-            awardBountyBonus(runner, b.reward, b.title);
-            noteBountyCompleted();
-            playBountyCompleteSfx();
-          }
-          sampleAccum = 0;
-        }
-      }
-
-      if (runner.state === "flying" && frameDist0 !== runner.distance) {
-        motionScratch.shipX0 = frameX0;
-        motionScratch.shipY0 = frameY0;
-        motionScratch.shipX1 = runner.lateralX;
-        motionScratch.shipY1 = runner.lateralY;
-        motionScratch.dz = runner.distance - frameDist0;
-        motionScratch.distance0 = frameDist0;
-        motionScratch.distance1 = runner.distance;
-        const hit = sweepFrame(
-          activeObstacles(streamState),
-          motionScratch,
-          streamState.activeCount
-        );
-        if (hit !== null) {
-          const rec = findById(streamState, hit.obstacleId);
-          if (rec !== null) {
-            if (isHostile(rec.kind)) {
-              if (runner.iFramesS > 0) {
-                // Invulnerable: the obstacle scrapes past untouched.
-                traumaRef.current = 0.15;
-              } else if (absorbHit(runner)) {
-                // Shield absorbed the hit: small shake, no crash. The obstacle
-                // is destroyed so it cannot re-trigger next frame.
-                traumaRef.current = 0.6;
-                noteShieldAbsorb();
-                playShieldBreakSfx();
-                removeRecord(streamState, rec.id);
-              } else {
-                const outcome = applyHit(runner, shipTrait.iFramesBonusS);
-                if (outcome === "dead") {
-                  noteHullHit(rec.kind, true);
-                  crash(runner);
-                  traumaRef.current = 1;
-                  playHullHitSfx();
+        if (runner.state === "flying" && frameDist0 !== runner.distance) {
+          motionScratch.shipX0 = frameX0;
+          motionScratch.shipY0 = frameY0;
+          motionScratch.shipX1 = runner.lateralX;
+          motionScratch.shipY1 = runner.lateralY;
+          motionScratch.dz = runner.distance - frameDist0;
+          motionScratch.distance0 = frameDist0;
+          motionScratch.distance1 = runner.distance;
+          const hit = sweepFrame(
+            activeObstacles(streamState),
+            motionScratch,
+            streamState.activeCount
+          );
+          if (hit !== null) {
+            const rec = findById(streamState, hit.obstacleId);
+            if (rec !== null) {
+              if (isHostile(rec.kind)) {
+                if (runner.iFramesS > 0) {
+                  // Invulnerable: the obstacle scrapes past untouched.
+                  traumaRef.current = 0.15;
+                } else if (absorbHit(runner)) {
+                  // Shield absorbed the hit: 60ms hitstop, glitch burst, no crash.
+                  traumaRef.current = 0.65;
+                  noteShieldAbsorb();
+                  playShieldBreakSfx();
+                  playGlitchBurstSfx();
+                  triggerImpact("shield");
                   removeRecord(streamState, rec.id);
                 } else {
-                  // damaged
-                  noteHullHit(rec.kind, false);
-                  traumaRef.current = 0.6;
-                  playHullHitSfx();
+                  const outcome = applyHit(runner, shipTrait.iFramesBonusS);
+                  if (outcome === "dead") {
+                    noteHullHit(rec.kind, true);
+                    crash(runner);
+                    traumaRef.current = 1;
+                    playHullHitSfx();
+                    playGlitchBurstSfx();
+                    triggerImpact("crash");
+                    removeRecord(streamState, rec.id);
+                  } else {
+                    // Damaged: 60ms hitstop, impact frame, RGB glitch tear.
+                    noteHullHit(rec.kind, false);
+                    traumaRef.current = 0.85;
+                    playHullHitSfx();
+                    playGlitchBurstSfx();
+                    triggerImpact("hull");
+                    removeRecord(streamState, rec.id);
+                  }
+                }
+              } else if (rec.kind === "coin") {
+                collectCoin(runner, shipTrait.coinValueBonus);
+                playCrystalSfx(runner.combo);
+                removeRecord(streamState, rec.id);
+              } else if (rec.kind === "shield") {
+                collectShield(runner);
+                playRepairSfx();
+                removeRecord(streamState, rec.id);
+              } else if (rec.kind === "slowmo") {
+                applySlowmo(runner, shipTrait.slowmoDurationMult);
+                noteSlowmoPickup();
+                playSlowmoSfx();
+                removeRecord(streamState, rec.id);
+              } else if (rec.kind === "repair") {
+                if (collectRepair(runner)) {
+                  playRepairSfx();
                   removeRecord(streamState, rec.id);
                 }
               }
-            } else if (rec.kind === "coin") {
-              collectCoin(runner, shipTrait.coinValueBonus);
-              playCrystalSfx(runner.combo);
-              removeRecord(streamState, rec.id);
-            } else if (rec.kind === "shield") {
-              collectShield(runner);
-              playRepairSfx();
-              removeRecord(streamState, rec.id);
-            } else if (rec.kind === "slowmo") {
-              applySlowmo(runner, shipTrait.slowmoDurationMult);
-              noteSlowmoPickup();
-              playSlowmoSfx();
-              removeRecord(streamState, rec.id);
-            } else if (rec.kind === "repair") {
-              if (collectRepair(runner)) {
-                playRepairSfx();
-                removeRecord(streamState, rec.id);
+            }
+          } else {
+            if (shipTrait.coinRadiusBonus > 0) {
+              const bonusCoin = findBonusCoin(
+                activeObstacles(streamState),
+                motionScratch,
+                streamState.activeCount,
+                shipTrait.coinRadiusBonus
+              );
+              if (bonusCoin !== null) {
+                collectCoin(runner, shipTrait.coinValueBonus);
+                playCrystalSfx(runner.combo);
+                removeRecord(streamState, bonusCoin.id);
+              }
+            }
+            if (runner.iFramesS <= 0) {
+              const grazed = detectNearMiss(
+                activeObstacles(streamState),
+                motionScratch,
+                streamState.activeCount
+              );
+              if (grazed !== null) {
+                recordNearMiss(runner, shipTrait.nearMissMult);
+                playNearMissSfx();
+                triggerImpact("nearmiss");
               }
             }
           }
-        } else {
-          if (shipTrait.coinRadiusBonus > 0) {
-            const bonusCoin = findBonusCoin(
-              activeObstacles(streamState),
-              motionScratch,
-              streamState.activeCount,
-              shipTrait.coinRadiusBonus
-            );
-            if (bonusCoin !== null) {
-              collectCoin(runner, shipTrait.coinValueBonus);
-              playCrystalSfx(runner.combo);
-              removeRecord(streamState, bonusCoin.id);
-            }
-          }
-          if (runner.iFramesS <= 0) {
-            const grazed = detectNearMiss(
-              activeObstacles(streamState),
-              motionScratch,
-              streamState.activeCount
-            );
-            if (grazed !== null) {
-              recordNearMiss(runner, shipTrait.nearMissMult);
-              playNearMissSfx();
-            }
-          }
         }
-      }
 
-      advanceStream(streamState, runner);
-      const prevStageIndex = getStageState().index;
-      advanceStages(runner, dt);
-      if (getStageState().index !== prevStageIndex) {
-        playGalaxyWarpSfx();
+        advanceStream(streamState, runner);
+        const prevStageIndex = getStageState().index;
+        advanceStages(runner, simDt);
+        if (getStageState().index !== prevStageIndex) {
+          playGalaxyWarpSfx();
+          triggerImpact("warp");
+        }
       }
     }
 
@@ -461,7 +542,13 @@ export default function EndlessRig() {
       gl.domElement.style.cursor = wantCursor;
     }
 
-    camTarget.set(runner.lateralX, runner.lateralY, -LOOK_AHEAD);
+    const leadDamp = 1 - Math.exp(-LOOK_AHEAD_DAMP * dt);
+    const targetLeadX = runner.state === "flying" ? runner.latVelX * LOOK_AHEAD_GAIN_X : 0;
+    const targetLeadY = runner.state === "flying" ? runner.latVelY * LOOK_AHEAD_GAIN_Y : 0;
+    leadXRef.current += (targetLeadX - leadXRef.current) * leadDamp;
+    leadYRef.current += (targetLeadY - leadYRef.current) * leadDamp;
+
+    camTarget.set(runner.lateralX + leadXRef.current, runner.lateralY + leadYRef.current, -LOOK_AHEAD);
     camPosTarget.set(runner.lateralX, runner.lateralY + CAM_HEIGHT, CAM_BEHIND);
     camPos.lerp(camPosTarget, 1 - Math.exp(-CAM_DAMP * dt));
     camera.position.copy(camPos);

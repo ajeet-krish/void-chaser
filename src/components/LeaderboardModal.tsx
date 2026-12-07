@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { fetchGlobalBoard, loadBoard } from "../game/leaderboard";
 import { SHIP_FLEET } from "../game/ship-select";
+import { playUiClickSfx, playUiHoverSfx } from "../game/sfx";
 import type { LeaderboardEntry } from "../game/types";
 
 interface LeaderboardModalProps {
@@ -20,10 +21,11 @@ const STYLES = `
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 8px;
+  padding: 4px 10px;
   background: rgba(89, 224, 255, 0.08);
   border: 1px solid rgba(89, 224, 255, 0.28);
-  border-radius: 2px;
+  clip-path: var(--vc-chamfer-sm);
+  font-family: var(--font-display);
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -41,17 +43,20 @@ const STYLES = `
 }
 .vc-lb-row {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1.1fr) minmax(0, 1fr) 82px;
+  grid-template-columns: 38px minmax(0, 1.1fr) minmax(0, 1fr) 84px;
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
-  background: rgba(4, 8, 18, 0.68);
+  background: rgba(4, 8, 18, 0.72);
   border: 1px solid rgba(138, 148, 166, 0.18);
-  border-radius: 3px;
+  clip-path: var(--vc-chamfer-sm);
 }
 .vc-lb-row.is-top {
-  border-color: rgba(255, 180, 60, 0.42);
-  background: rgba(255, 180, 60, 0.05);
+  border-color: rgba(255, 180, 60, 0.48);
+  background: rgba(255, 180, 60, 0.06);
+}
+.vc-lb-skeleton-row {
+  height: 44px;
 }
 .vc-lb-row.is-head {
   padding: 2px 10px 4px;
@@ -203,7 +208,11 @@ export default function LeaderboardModal({ onClose }: LeaderboardModalProps) {
             className="vc-modal-close"
             aria-label="Close Leaderboard"
             autoFocus
-            onClick={onClose}
+            onMouseEnter={() => playUiHoverSfx()}
+            onClick={() => {
+              playUiClickSfx();
+              onClose();
+            }}
           >
             ×
           </button>
@@ -217,18 +226,26 @@ export default function LeaderboardModal({ onClose }: LeaderboardModalProps) {
             <button
               type="button"
               className="vc-modal-btn"
-              onClick={() => void refresh()}
+              onMouseEnter={() => playUiHoverSfx()}
+              onClick={() => {
+                playUiClickSfx();
+                void refresh();
+              }}
               disabled={loading}
             >
               {loading ? "SYNCING..." : "REFRESH"}
             </button>
           </div>
 
-          {entries.length === 0 ? (
+          {loading && entries.length === 0 ? (
+            <div className="vc-lb-table" aria-label="Loading leaderboard">
+              {Array.from({ length: 5 }, (_, idx) => (
+                <div key={idx} className="vc-skeleton vc-lb-skeleton-row" />
+              ))}
+            </div>
+          ) : entries.length === 0 ? (
             <p className="vc-lb-empty">
-              {loading
-                ? "Retrieving arcade records..."
-                : "No runs recorded yet. Launch a flight and claim the #1 slot."}
+              No runs recorded yet. Launch a flight and claim the #1 slot.
             </p>
           ) : (
             <div className="vc-lb-table" role="table" aria-label="Top 10 pilots">

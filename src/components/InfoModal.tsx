@@ -2,6 +2,7 @@
 
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { TEXTURE_MANIFEST } from "../game/system";
+import { playUiClickSfx, playUiHoverSfx } from "../game/sfx";
 
 interface InfoModalProps {
   onClose: () => void;
@@ -28,9 +29,9 @@ const STYLES = `
   grid-template-columns: 112px minmax(0, 1fr);
   gap: 10px;
   padding: 7px 10px;
-  background: rgba(4, 8, 18, 0.68);
+  background: rgba(4, 8, 18, 0.72);
   border: 1px solid rgba(138, 148, 166, 0.18);
-  border-radius: 3px;
+  clip-path: var(--vc-chamfer-sm);
 }
 .vc-info-k {
   font-size: 10px;
@@ -72,7 +73,11 @@ export default function InfoModal({ onClose }: InfoModalProps) {
             className="vc-modal-close"
             aria-label="Close Info"
             autoFocus
-            onClick={onClose}
+            onMouseEnter={() => playUiHoverSfx()}
+            onClick={() => {
+              playUiClickSfx();
+              onClose();
+            }}
           >
             ×
           </button>
@@ -93,7 +98,11 @@ export default function InfoModal({ onClose }: InfoModalProps) {
               role="tab"
               aria-selected={tab === id}
               className="vc-modal-tab"
-              onClick={() => setTab(id)}
+              onMouseEnter={() => playUiHoverSfx()}
+              onClick={() => {
+                playUiClickSfx();
+                setTab(id);
+              }}
             >
               {label}
             </button>

@@ -18,6 +18,8 @@ import { mainRunner } from "../game/runner";
 import { STAGE_CATALOG } from "../game/stages";
 import { scoreFor } from "../game/score";
 import { loadBoard } from "../game/leaderboard";
+import { feedbackSnapshot, subscribeFeedback } from "../game/feedback";
+import { playUiClickSfx, playUiHoverSfx, playUiToggleSfx } from "../game/sfx";
 import type { TacticalDebrief } from "../game/types";
 
 export type DirectorTab = "debrief" | "bounties" | "comms";
@@ -56,23 +58,36 @@ const STYLES = `
   --jf-glass-deep: rgba(6, 12, 26, 0.84);
   --jf-line: rgba(89, 224, 255, 0.28);
   --jf-line-soft: rgba(89, 224, 255, 0.14);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: var(--font-mono);
   color: var(--jf-ink);
 }
 
-/* Ambient subtle JARVIS visor corner brackets */
+/* Reactive JARVIS Cockpit Corner Reticles */
 .jf-visor-corners {
   position: fixed;
   inset: 10px;
   z-index: 4;
   pointer-events: none;
+  transition: inset 200ms var(--vc-ease-snap);
+}
+.jf-visor-corners[data-boost="high"] {
+  inset: 15px;
 }
 .jf-corner {
   position: absolute;
-  width: 22px;
-  height: 22px;
-  border-color: rgba(89, 224, 255, 0.24);
+  width: 24px;
+  height: 24px;
+  border-color: rgba(89, 224, 255, 0.28);
   border-style: solid;
+  transition: border-color 180ms ease, width 180ms var(--vc-ease-snap), height 180ms var(--vc-ease-snap);
+}
+.jf-visor-corners[data-boost="high"] .jf-corner {
+  border-color: rgba(89, 224, 255, 0.56);
+  width: 28px;
+  height: 28px;
+}
+.jf-visor-corners[data-alert="critical"] .jf-corner {
+  border-color: rgba(255, 59, 92, 0.78);
 }
 .jf-corner.tl { top: 0; left: 0; border-width: 1px 0 0 1px; }
 .jf-corner.tr { top: 0; right: 0; border-width: 1px 1px 0 0; }
@@ -85,14 +100,14 @@ const STYLES = `
   left: 20px;
   bottom: 58px;
   z-index: 6;
-  width: 242px;
+  width: 248px;
   padding: 10px 12px;
-  background: rgba(5, 11, 24, 0.78);
+  background: rgba(5, 10, 22, 0.82);
   border: 1px solid var(--jf-line-soft);
   border-left: 2px solid var(--jf-cyan);
-  border-radius: 2px;
+  clip-path: var(--vc-chamfer-sm);
   pointer-events: none;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), inset 0 0 18px rgba(89, 224, 255, 0.04);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42), inset 0 0 18px rgba(89, 224, 255, 0.05);
 }
 .jf-mini-head {
   display: flex;
@@ -105,7 +120,8 @@ const STYLES = `
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 9.5px;
+  font-family: var(--font-display);
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.2em;
   color: var(--jf-cyan);
@@ -121,22 +137,26 @@ const STYLES = `
 }
 .jf-mini-btn {
   pointer-events: auto;
-  padding: 3px 7px;
-  background: rgba(89, 224, 255, 0.08);
+  padding: 4px 8px;
+  min-height: 26px;
+  background: rgba(89, 224, 255, 0.09);
   border: 1px solid var(--jf-line);
-  border-radius: 2px;
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
   color: var(--jf-cyan);
-  font-family: inherit;
-  font-size: 9px;
+  font-family: var(--font-display);
+  font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: background 150ms ease, border-color 150ms ease;
+  transition: background 140ms ease, border-color 140ms ease, transform 120ms var(--vc-ease-snap);
 }
 .jf-mini-btn:hover {
-  background: rgba(89, 224, 255, 0.2);
+  background: rgba(89, 224, 255, 0.22);
   border-color: var(--jf-cyan);
+}
+.jf-mini-btn:active {
+  transform: scale(0.95);
 }
 .jf-mini-btn.has-alert {
   border-color: var(--jf-amber);
@@ -209,23 +229,23 @@ const STYLES = `
   right: 18px;
   bottom: 18px;
   z-index: 9;
-  width: min(378px, calc(100vw - 36px));
+  width: min(384px, calc(100vw - 36px));
   max-height: min(72vh, 560px);
   display: flex;
   flex-direction: column;
   background: var(--jf-glass-deep);
   backdrop-filter: blur(18px);
   border: 1px solid var(--jf-line);
-  border-radius: 4px;
+  clip-path: var(--vc-chamfer-md);
   box-shadow:
-    0 20px 60px rgba(0, 0, 0, 0.62),
-    0 0 24px rgba(89, 224, 255, 0.1),
+    0 20px 60px rgba(0, 0, 0, 0.68),
+    0 0 26px rgba(89, 224, 255, 0.12),
     inset 0 1px 0 rgba(89, 224, 255, 0.35);
   overflow: hidden;
-  animation: jf-panel-in 180ms ease-out;
+  animation: jf-panel-in 210ms var(--vc-ease-snap);
 }
 @keyframes jf-panel-in {
-  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  from { opacity: 0; transform: translateY(12px) scale(0.97); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 .jf-panel-head {
@@ -235,58 +255,83 @@ const STYLES = `
   gap: 8px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--jf-line-soft);
-  background: linear-gradient(90deg, rgba(89, 224, 255, 0.1), transparent 70%);
+  background: linear-gradient(90deg, rgba(89, 224, 255, 0.12), transparent 70%);
 }
 .jf-panel-title {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 11px;
+  font-family: var(--font-display);
+  font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.22em;
   color: var(--jf-cyan);
 }
+.jf-status-led {
+  width: 6px;
+  height: 6px;
+  background: var(--jf-green);
+  box-shadow: 0 0 8px var(--jf-green);
+}
 .jf-panel-close {
   width: 28px;
   height: 28px;
+  min-height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: transparent;
+  background: rgba(89, 224, 255, 0.05);
   border: 1px solid var(--jf-line-soft);
-  border-radius: 2px;
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
   color: var(--jf-muted);
-  font-family: inherit;
-  font-size: 13px;
+  font-family: var(--font-display);
+  font-size: 14px;
   cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, transform 120ms var(--vc-ease-snap);
 }
 .jf-panel-close:hover {
   border-color: var(--jf-cyan);
   color: var(--jf-cyan);
 }
+.jf-panel-close:active {
+  transform: scale(0.94);
+}
 .jf-tabs {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   border-bottom: 1px solid var(--jf-line-soft);
+  background: rgba(3, 6, 14, 0.55);
+}
+.jf-tab-indicator {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(100% / 3);
+  height: 2px;
+  background: var(--jf-cyan);
+  box-shadow: 0 0 8px rgba(89, 224, 255, 0.7);
+  transition: transform 220ms var(--vc-ease-snap);
+  pointer-events: none;
 }
 .jf-tab {
+  min-height: 36px;
   padding: 8px 6px;
   background: transparent;
   border: none;
-  border-bottom: 2px solid transparent;
   color: var(--jf-muted);
-  font-family: inherit;
-  font-size: 10px;
+  font-family: var(--font-display);
+  font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   cursor: pointer;
+  transition: color 140ms ease, background 140ms ease;
 }
 .jf-tab[aria-selected="true"] {
   color: var(--jf-cyan);
-  border-bottom-color: var(--jf-cyan);
-  background: rgba(89, 224, 255, 0.06);
+  background: rgba(89, 224, 255, 0.08);
 }
 .jf-body {
   flex: 1 1 auto;
@@ -551,11 +596,16 @@ export default function FlightDirector({
   onClose,
 }: FlightDirectorProps) {
   const bounties = useSyncExternalStore(subscribeBounties, bountiesSnapshot, bountiesSnapshot);
+  const feedback = useSyncExternalStore(subscribeFeedback, feedbackSnapshot, feedbackSnapshot);
   const lastDebriefAtRef = useRef<string | null>(null);
   const [debrief, setDebrief] = useState<TacticalDebrief | null>(null);
   const [hasUnreadDebrief, setHasUnreadDebrief] = useState(false);
   const [reportCopied, setReportCopied] = useState(false);
   const [ticker, setTicker] = useState("SYSTEMS NOMINAL // READY FOR LAUNCH");
+  const [visorAlert, setVisorAlert] = useState<"nominal" | "critical">("nominal");
+  const [visorBoost, setVisorBoost] = useState<"normal" | "high">("normal");
+  const [decodingMsgId, setDecodingMsgId] = useState<number | null>(null);
+  const [decodedChars, setDecodedChars] = useState<number>(0);
   const [messages, setMessages] = useState<DirectorMessage[]>(() => [
     {
       id: 0,
@@ -569,6 +619,8 @@ export default function FlightDirector({
     const syncTelemetry = () => {
       const r = mainRunner();
       if (r.state === "flying") {
+        setVisorAlert(!r.shield && r.hp === 1 ? "critical" : "nominal");
+        setVisorBoost(r.speed >= 46 || r.slowmoRemainingS > 0 ? "high" : "normal");
         if (r.comboMultiplier >= 2) {
           setTicker(`COMBO x${r.comboMultiplier} ACTIVE // CHAIN CRYSTALS`);
         } else if (r.slowmoRemainingS > 0) {
@@ -581,8 +633,12 @@ export default function FlightDirector({
           setTicker("FLIGHT ACTIVE // TRACKING LIVE BOUNTIES");
         }
       } else if (r.state === "crashed") {
+        setVisorAlert("nominal");
+        setVisorBoost("normal");
         setTicker("RUN COMPLETE // TACTICAL DEBRIEF READY");
       } else {
+        setVisorAlert("nominal");
+        setVisorBoost("normal");
         setTicker("SYSTEMS NOMINAL // READY FOR LAUNCH");
       }
 
@@ -627,15 +683,45 @@ export default function FlightDirector({
   const ask = (raw: string) => {
     const question = raw.trim();
     if (!question) return;
+    playUiClickSfx();
     const answer = findAnswer(question) ?? FALLBACK_ANSWER;
     const reply = answer.answers.join("\n\n");
-    setMessages((prev) => [
-      ...prev,
-      { id: prev.length, role: "player", text: question },
-      { id: prev.length + 1, role: "director", text: reply },
-    ]);
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let replyId = 0;
+    setMessages((prev) => {
+      replyId = prev.length + 1;
+      return [
+        ...prev,
+        { id: prev.length, role: "player", text: question },
+        { id: replyId, role: "director", text: reply },
+      ];
+    });
+    if (!reduced) {
+      setDecodingMsgId(replyId);
+      setDecodedChars(0);
+    }
     setInput("");
   };
+
+  useEffect(() => {
+    if (decodingMsgId === null) return;
+    const target = messages.find((m) => m.id === decodingMsgId);
+    if (!target) {
+      setDecodingMsgId(null);
+      return;
+    }
+    if (decodedChars >= target.text.length) {
+      setDecodingMsgId(null);
+      return;
+    }
+    const step = Math.max(4, Math.ceil(target.text.length / 12));
+    const timer = setTimeout(() => {
+      setDecodedChars((c) => Math.min(target.text.length, c + step));
+    }, 18);
+    return () => clearTimeout(timer);
+  }, [decodingMsgId, decodedChars, messages]);
 
   const stats = lastRun();
 
@@ -666,8 +752,14 @@ export default function FlightDirector({
     <div className="jf-root">
       <style>{STYLES}</style>
 
-      {/* Subtle JARVIS Cockpit Corner Reticles */}
-      <div className="jf-visor-corners" aria-hidden="true">
+      {/* Reactive JARVIS Cockpit Corner Reticles */}
+      <div
+        className="jf-visor-corners"
+        data-alert={visorAlert}
+        data-boost={visorBoost}
+        data-glitch={feedback.glitchPulseId > 0 ? "true" : "false"}
+        aria-hidden="true"
+      >
         <span className="jf-corner tl" />
         <span className="jf-corner tr" />
         <span className="jf-corner bl" />
@@ -675,7 +767,7 @@ export default function FlightDirector({
       </div>
 
       {/* Always-on compact holographic HUD overlay (bottom-left) */}
-      <aside className="jf-mini-hud" aria-label="Live Bounties HUD">
+      <aside className="jf-mini-hud vc-dither-surface" aria-label="Live Bounties HUD">
         <div className="jf-mini-head">
           <span className="jf-mini-brand">
             <svg className="jf-arc-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -688,7 +780,11 @@ export default function FlightDirector({
           <button
             type="button"
             className={`jf-mini-btn${hasUnreadDebrief ? " has-alert" : ""}`}
-            onClick={() => onOpen(hasUnreadDebrief ? "debrief" : "comms")}
+            onMouseEnter={() => playUiHoverSfx()}
+            onClick={() => {
+              playUiToggleSfx(!open);
+              onOpen(hasUnreadDebrief ? "debrief" : "comms");
+            }}
           >
             {hasUnreadDebrief ? "DEBRIEF" : open ? "OPEN" : "COMMS"}
           </button>
@@ -718,16 +814,21 @@ export default function FlightDirector({
 
       {/* Floating holographic overlay panel (zero canvas resize) */}
       {open && (
-        <section className="jf-panel" role="dialog" aria-label="Flight Director Overlay">
+        <section className="jf-panel vc-dither-surface" role="dialog" aria-label="Flight Director Overlay">
           <header className="jf-panel-head">
             <h2 className="jf-panel-title">
+              <span className="jf-status-led" aria-hidden="true" />
               <span>FLIGHT DIRECTOR</span>
             </h2>
             <button
               type="button"
               className="jf-panel-close"
               aria-label="Close Flight Director"
-              onClick={onClose}
+              onMouseEnter={() => playUiHoverSfx()}
+              onClick={() => {
+                playUiToggleSfx(false);
+                onClose();
+              }}
             >
               ×
             </button>
@@ -747,11 +848,22 @@ export default function FlightDirector({
                 role="tab"
                 aria-selected={activeTab === id}
                 className="jf-tab"
-                onClick={() => onTabChange(id)}
+                onMouseEnter={() => playUiHoverSfx()}
+                onClick={() => {
+                  playUiClickSfx();
+                  onTabChange(id);
+                }}
               >
                 {label}
               </button>
             ))}
+            <span
+              className="jf-tab-indicator"
+              style={{
+                transform: `translateX(${activeTab === "debrief" ? 0 : activeTab === "bounties" ? 100 : 200}%)`,
+              }}
+              aria-hidden="true"
+            />
           </nav>
 
           <div className="jf-body">
@@ -897,12 +1009,18 @@ export default function FlightDirector({
                     if (el) el.scrollTop = el.scrollHeight;
                   }}
                 >
-                  {messages.map((m) => (
-                    <article key={m.id} className="jf-msg" data-role={m.role}>
-                      <span className="jf-msg-who">{m.role === "director" ? "DIRECTOR" : "YOU"}</span>
-                      <p className="jf-msg-text">{m.text}</p>
-                    </article>
-                  ))}
+                  {messages.map((m) => {
+                    const isDecoding = m.id === decodingMsgId;
+                    const displayText = isDecoding
+                      ? `${m.text.slice(0, decodedChars)}▍`
+                      : m.text;
+                    return (
+                      <article key={m.id} className="jf-msg" data-role={m.role}>
+                        <span className="jf-msg-who">{m.role === "director" ? "DIRECTOR" : "YOU"}</span>
+                        <p className="jf-msg-text">{displayText}</p>
+                      </article>
+                    );
+                  })}
                 </div>
 
                 <div className="jf-sugs">

@@ -141,3 +141,59 @@ export function playBountyCompleteSfx(): void {
   playTone(659.25, 659.25, 0.1, "triangle", 0.13, 0.08);
   playTone(783.99, 1046.5, 0.18, "triangle", 0.15, 0.16);
 }
+
+/** Soft 18ms telemetry tick for button/tab hover. */
+export function playUiHoverSfx(): void {
+  playTone(1180, 1320, 0.018, "sine", 0.025);
+}
+
+/** Snappy 35ms tactile detent for button clicks and ship cycling. */
+export function playUiClickSfx(): void {
+  playTone(620, 340, 0.035, "triangle", 0.06);
+}
+
+/** Ascending or descending 45ms blip for toggles and modals. */
+export function playUiToggleSfx(on: boolean): void {
+  if (on) {
+    playTone(460, 740, 0.045, "triangle", 0.05);
+  } else {
+    playTone(640, 380, 0.045, "triangle", 0.05);
+  }
+}
+
+/** High-Q 90ms digital static burst layered onto obstacle impacts. */
+export function playGlitchBurstSfx(): void {
+  const gainLevel = effectiveGain(0.14);
+  if (gainLevel <= 0.0005) {
+    return;
+  }
+  const ac = getContext();
+  if (ac === null) {
+    return;
+  }
+  if (noiseBuffer === null) {
+    const length = Math.floor(ac.sampleRate * 0.2);
+    noiseBuffer = ac.createBuffer(1, length, ac.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+  }
+  const now = ac.currentTime;
+  const src = ac.createBufferSource();
+  src.buffer = noiseBuffer;
+  const filter = ac.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.Q.setValueAtTime(5.4, now);
+  filter.frequency.setValueAtTime(2400, now);
+  filter.frequency.exponentialRampToValueAtTime(420, now + 0.09);
+  const gain = ac.createGain();
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(gainLevel, now + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+  src.connect(filter);
+  filter.connect(gain);
+  gain.connect(ac.destination);
+  src.start(now);
+  src.stop(now + 0.095);
+}

@@ -15,7 +15,8 @@ Void Chaser: zero-install 3D endless arcade space dash (Subway Surfers in space)
 - `src/game/ship-select.ts`: 7 selectable vessels (`SHIP_FLEET`) with signature gameplay traits and `localStorage` persistence.
 - `src/game/bounties.ts`: 3 live-tracked Flight Director bounties per run.
 - `src/game/debrief.ts`: post-run S/A/B/C tactical debrief generator.
-- `src/game/audio.ts` & `src/game/sfx.ts`: soundtrack player with mute/volume persistence and procedural Web Audio SFX synthesizer.
+- `src/game/audio.ts` & `src/game/sfx.ts`: soundtrack player with mute/volume persistence and procedural Web Audio SFX synthesizer (gameplay + tactile UI SFX).
+- `src/game/feedback.ts`: hitstop, glitch/impact pulse, and cursor mode store.
 - `src/game/leaderboard.ts` & `src/lib/leaderboard-store.ts`: Global Top 10 leaderboard client + server JSON persistence with `localStorage` fallback.
 - `src/game/system.ts`: decorative `BODIES` catalog for `PlanetParade` and `TEXTURE_MANIFEST` (CC BY 4.0 credits).
 - `src/game/types.ts`: sole shared-shape authority for the whole codebase.
@@ -32,6 +33,8 @@ Void Chaser: zero-install 3D endless arcade space dash (Subway Surfers in space)
 - `src/components/LeaderboardModal.tsx`: dedicated top-right Global Top 10 leaderboard modal.
 - `src/components/InfoModal.tsx`: project brief, features, simulation boundaries, and texture credits modal.
 - `src/components/VoidChaserApp.tsx`: app shell, top-right quickbar, and unified holographic Rules and Pause/Settings modals.
+- `src/components/GlitchOverlay.tsx`: Bayer-dithered impact frame, RGB glitch tear, and critical hull edge vignette.
+- `src/components/TacticalCursor.tsx`: adaptive crosshair reticle with interactive target-lock and ship orbit morphing.
 - `src/lib/texture-manager.ts`: shared photo texture singleton over `TextureManager`.
 - `app/api/mcp/route.ts` & `tools/mcp-smoke.mjs`: 6-tool MCP endpoint (`get_manifest`, `get_system_catalog`, `get_director`, `get_honesty`, `get_texture_credits`, `get_leaderboard`) and production smoke check.
 
