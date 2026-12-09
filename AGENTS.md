@@ -34,8 +34,8 @@ Required order: `npx tsc --noEmit` -> `npm run build` -> `npm test` -> `npm run 
 
 - **Entrypoint chain is all dynamic with `ssr: false`.** `app/page.tsx` dynamically imports `src/components/VoidChaserApp`, which dynamically imports `src/scene/SolarSystemCanvas`. Nothing renders on the server; grep for the component name rather than expecting a static import graph.
 - **`src/game/types.ts` is the sole shared-shape authority**, imported by ~23 files. Add or change types there, not by redeclaring interfaces locally.
-- **No `.env` files and no `process.env` reads** except `NODE_ENV` inside `next.config.mjs`. There is no environment to configure.
-- **Runtime leaderboard data** lives in `data/leaderboard.json` (falls back to `os.tmpdir()`), written by `src/lib/leaderboard-store.ts`. `data/` is neither tracked nor gitignored, so it will show up as untracked after a local run.
+- There are no committed `.env` files. `process.env` reads exist only in `next.config.mjs` (`NODE_ENV`) and in `src/lib/leaderboard-blob.ts` / `src/lib/leaderboard-store.ts` (`BLOB_READ_WRITE_TOKEN`, `VERCEL_ENV`). An optional uncommitted `.env.local` (from `vercel env pull`) enables real Blob locally; without it the leaderboard uses the file fallback.
+- **Leaderboard storage**: one Vercel Blob JSON object `void-chaser/leaderboard-v1-{VERCEL_ENV|local}.json` when `BLOB_READ_WRITE_TOKEN` is present (Vercel production, ETag compare-and-set writes); otherwise the file fallback `data/leaderboard.json` (falls back to `os.tmpdir()`), written by `src/lib/leaderboard-store.ts`. `data/` is neither tracked nor gitignored, so it will show up as untracked after a local run.
 
 ## Facts an agent would otherwise get wrong
 
@@ -61,6 +61,7 @@ Required order: `npx tsc --noEmit` -> `npm run build` -> `npm test` -> `npm run 
 - Source of truth: GitHub `ajeet-krish/void-chaser` (remote `origin`, branch `main`).
 - The hub codebase 843 (https://hub.sant.ai/base/843) is linked to the **mirror** repo `ajeet-krish/void-chaser-live` (remote `santai-live`); the hub's GitHub link cannot be relinked via API, so keep the mirror in step with `origin/main`.
 - Flow: push `origin main`, push `santai-live main`, then via Santai MCP `pull_codebase_from_github({baseId:"843"})` followed by `deploy_codebase({baseId:"843"})`.
+- **Vercel is the primary long-term host** (Hobby tier) with the leaderboard backed by Vercel Blob (store connected to the project, `BLOB_READ_WRITE_TOKEN` auto-injected). The Santai Hub deploy remains as a mirror until retired; it cannot inject Vercel env vars, so it keeps the file fallback.
 - **Read `get_codebase_github_status({baseId:"843"})` before pulling.** If both sides have changed it refuses, and the only resolution is the GitHub panel on the hub, not an API call. It also requires the GitHub account to be connected in Santai settings.
 - `deploy_codebase` often returns a Cloudflare 504 after ~2 minutes while the server-side build continues; wait 120s and retry rather than assuming failure.
 - Live site: https://factsheet-stimulus-parched-swear.artifacts.sant.ai (verify a new build by checking a marker string from the changed source, e.g. a CSS rule, in the served assets).
@@ -92,6 +93,6 @@ Required order: `npx tsc --noEmit` -> `npm run build` -> `npm test` -> `npm run 
 | 9 | Ship GLB fixes, Coins to Crystals rename, mirror sync and redeploy | Complete |
 | 10 | Hackathon cleanup (remove stale orbital mechanics), unified holographic modals, LeaderboardModal, top-5 home board, Director HUD lift, product README | Complete |
 | 11.1 | Leaderboard migration L1: behavior-neutral extraction (applySubmission, FileStorePaths, 32 tests) | Complete |
-| 11.2 | Leaderboard migration L2: Upstash Redis backend, dispatch, 503 contract, AGENTS.md facts | In Progress |
-| 11.3 | Leaderboard migration L3: architecture snapshot, decision D-008, seed script | Pending |
-| 11.4 | Leaderboard migration L4: Vercel provisioning, Upstash env, deploy, live verification | Pending |
+| 11.2 | Leaderboard migration L2: Vercel Blob backend (ETag CAS), dispatch, 503 contract, AGENTS.md facts | Complete |
+| 11.3 | Leaderboard migration L3: architecture snapshot, decision D-008, seed script | In Progress |
+| 11.4 | Leaderboard migration L4: Vercel Blob store provisioning, deploy, live verification | Pending |

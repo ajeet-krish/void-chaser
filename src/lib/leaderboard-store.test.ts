@@ -4,6 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("./leaderboard-blob", () => ({
+  blobConfigured: vi.fn(() => false),
+  blobReadRaw: vi.fn(),
+  blobWriteCas: vi.fn(),
+}));
+
 import type { LeaderboardEntry } from "../game/types";
 import type { FileStorePaths } from "./leaderboard-store";
 import {
@@ -332,6 +338,7 @@ describe("file round trip with injected temp paths", () => {
   it("leaves no temp file behind after an atomic write", async () => {
     await store.writeGlobalLeaderboard(sampleEntries, paths);
     expect(existsSync(paths.tmpPath)).toBe(false);
+    expect(existsSync(`${paths.dataPath}.tmp`)).toBe(false);
     expect(existsSync(paths.dataPath)).toBe(true);
   });
 });

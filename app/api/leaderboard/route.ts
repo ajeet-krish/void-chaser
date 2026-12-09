@@ -3,27 +3,37 @@ import type { LeaderboardEntry } from "../../../src/game/types";
 import {
   LEADERBOARD_NAME_MAX,
   LEADERBOARD_SCORE_MAX,
-  applySubmission,
+  LeaderboardUnavailableError,
   readGlobalLeaderboard,
-  writeGlobalLeaderboard,
+  submitLeaderboardEntry,
 } from "../../../src/lib/leaderboard-store";
 
 export const runtime = "nodejs";
 
 export async function GET() {
-  const entries = await readGlobalLeaderboard();
-  return NextResponse.json(
-    {
-      entries,
-      source: "global",
-      updatedAt: new Date().toISOString(),
-    },
-    {
-      headers: {
-        "Cache-Control": "no-store",
+  try {
+    const entries = await readGlobalLeaderboard();
+    return NextResponse.json(
+      {
+        entries,
+        source: "global",
+        updatedAt: new Date().toISOString(),
       },
-    },
-  );
+      {
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      },
+    );
+  } catch (error) {
+    if (!(error instanceof LeaderboardUnavailableError)) {
+      throw error;
+    }
+    return NextResponse.json(
+      { error: "Leaderboard temporarily unavailable" },
+      { status: 503 },
+    );
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -70,21 +80,26 @@ export async function POST(request: NextRequest) {
     date: now,
   };
 
-  const current = await readGlobalLeaderboard();
-  // Retro arcade rule: keep every qualifying run in top 10 history.
-  const result = applySubmission(current, entry);
+  try {
+    // Retro arcade rule: keep every qualifying run in top 10 history.
+    const result = await submitLeaderboardEntry(entry);
 
-  if (result.saved) {
-    await writeGlobalLeaderboard(result.entries);
+    return NextResponse.json(
+      {
+        entries: result.entries,
+        rank: result.rank,
+        saved: result.saved,
+        source: "global",
+      },
+      { status: result.saved ? 201 : 200 },
+    );
+  } catch (error) {
+    if (!(error instanceof LeaderboardUnavailableError)) {
+      throw error;
+    }
+    return NextResponse.json(
+      { error: "Leaderboard temporarily unavailable" },
+      { status: 503 },
+    );
   }
-
-  return NextResponse.json(
-    {
-      entries: result.entries,
-      rank: result.rank,
-      saved: result.saved,
-      source: "global",
-    },
-    { status: result.saved ? 201 : 200 },
-  );
 }

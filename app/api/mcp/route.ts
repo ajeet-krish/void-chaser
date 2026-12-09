@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { BODIES, TEXTURE_MANIFEST } from "../../../src/game/system";
 import { BAKED_ANSWERS, DIRECTOR_META, MISSION_CARD } from "../../../src/game/director-data";
 import { BOUNTY_POOL } from "../../../src/game/bounties";
-import { readGlobalLeaderboard } from "../../../src/lib/leaderboard-store";
+import { LeaderboardUnavailableError, readGlobalLeaderboard } from "../../../src/lib/leaderboard-store";
 
 export const runtime = "nodejs";
 
@@ -289,7 +289,14 @@ async function handleToolCall(id: unknown, params: Record<string, unknown>): Pro
       payload = buildTextureCredits();
       break;
     case "get_leaderboard":
-      payload = { entries: await readGlobalLeaderboard(), source: "global" };
+      try {
+        payload = { entries: await readGlobalLeaderboard(), source: "global" };
+      } catch (error) {
+        if (!(error instanceof LeaderboardUnavailableError)) {
+          throw error;
+        }
+        payload = { entries: [], source: "unavailable" };
+      }
       break;
     default:
       return rpcError(id, -32602, `Unknown tool: ${name || "(missing name)"}`);
