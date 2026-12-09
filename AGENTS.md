@@ -61,7 +61,7 @@ Required order: `npx tsc --noEmit` -> `npm run build` -> `npm test` -> `npm run 
 - Source of truth: GitHub `ajeet-krish/void-chaser` (remote `origin`, branch `main`).
 - The hub codebase 843 (https://hub.sant.ai/base/843) is linked to the **mirror** repo `ajeet-krish/void-chaser-live` (remote `santai-live`); the hub's GitHub link cannot be relinked via API, so keep the mirror in step with `origin/main`.
 - Flow: push `origin main`, push `santai-live main`, then via Santai MCP `pull_codebase_from_github({baseId:"843"})` followed by `deploy_codebase({baseId:"843"})`.
-- **Vercel is the primary long-term host** (Hobby tier) with the leaderboard backed by Vercel Blob (store connected to the project, `BLOB_READ_WRITE_TOKEN` auto-injected). The Santai Hub deploy remains as a mirror until retired; it cannot inject Vercel env vars, so it keeps the file fallback.
+- **Vercel is the primary long-term host** (Hobby tier) with the leaderboard backed by Vercel Blob (store connected to the project, `BLOB_READ_WRITE_TOKEN` auto-injected). Live production URL: https://void-chaser.vercel.app (project `void-chaser`, git-integrated: pushing `origin main` deploys; Blob store `void-chaser-leaderboard`, private, iad1). The Santai Hub deploy remains as a mirror until retired; it cannot inject Vercel env vars, so it keeps the file fallback.
 - **Read `get_codebase_github_status({baseId:"843"})` before pulling.** If both sides have changed it refuses, and the only resolution is the GitHub panel on the hub, not an API call. It also requires the GitHub account to be connected in Santai settings.
 - `deploy_codebase` often returns a Cloudflare 504 after ~2 minutes while the server-side build continues; wait 120s and retry rather than assuming failure.
 - Live site: https://factsheet-stimulus-parched-swear.artifacts.sant.ai (verify a new build by checking a marker string from the changed source, e.g. a CSS rule, in the served assets).
@@ -95,4 +95,4 @@ Required order: `npx tsc --noEmit` -> `npm run build` -> `npm test` -> `npm run 
 | 11.1 | Leaderboard migration L1: behavior-neutral extraction (applySubmission, FileStorePaths, 32 tests) | Complete |
 | 11.2 | Leaderboard migration L2: Vercel Blob backend (ETag CAS), dispatch, 503 contract, AGENTS.md facts | Complete |
 | 11.3 | Leaderboard migration L3: architecture snapshot, decision D-008, seed script | Complete |
-| 11.4 | Leaderboard migration L4: Vercel Blob store provisioning, deploy, live verification | In Progress |
+| 11.4 | Leaderboard migration L4: Vercel Blob store provisioning, deploy, live verification | Complete |
