@@ -94,5 +94,5 @@ Required order: `npx tsc --noEmit` -> `npm run build` -> `npm test` -> `npm run 
 | 10 | Hackathon cleanup (remove stale orbital mechanics), unified holographic modals, LeaderboardModal, top-5 home board, Director HUD lift, product README | Complete |
 | 11.1 | Leaderboard migration L1: behavior-neutral extraction (applySubmission, FileStorePaths, 32 tests) | Complete |
 | 11.2 | Leaderboard migration L2: Vercel Blob backend (ETag CAS), dispatch, 503 contract, AGENTS.md facts | Complete |
-| 11.3 | Leaderboard migration L3: architecture snapshot, decision D-008, seed script | In Progress |
-| 11.4 | Leaderboard migration L4: Vercel Blob store provisioning, deploy, live verification | Pending |
+| 11.3 | Leaderboard migration L3: architecture snapshot, decision D-008, seed script | Complete |
+| 11.4 | Leaderboard migration L4: Vercel Blob store provisioning, deploy, live verification | In Progress |

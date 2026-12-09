@@ -1,10 +1,10 @@
 # Architecture
 
-Last updated: 2026-12-06
+Last updated: 2026-12-09 (Phase 11.2/11.3)
 
 ## Current state
 
-Void Chaser: zero-install 3D endless arcade space dash (Subway Surfers in space) with 8 galaxies to 20,000 km, 7 selectable ships with unique traits, procedural Web Audio SFX, a live holographic Flight Director with bounties and tactical debriefs, and a Global Top 10 arcade leaderboard. All legacy orbital mechanics and Rust/WASM files have been removed. This file is a per-phase snapshot.
+Void Chaser: zero-install 3D endless arcade space dash (Subway Surfers in space) with 8 galaxies to 20,000 km, 7 selectable ships with unique traits, procedural Web Audio SFX, a live holographic Flight Director with bounties and tactical debriefs, and a Global Top 10 arcade leaderboard persisted to Vercel Blob with a local file fallback. All legacy orbital mechanics and Rust/WASM files have been removed. This file is a per-phase snapshot.
 
 ## Component map
 
@@ -17,7 +17,10 @@ Void Chaser: zero-install 3D endless arcade space dash (Subway Surfers in space)
 - `src/game/debrief.ts`: post-run S/A/B/C tactical debrief generator.
 - `src/game/audio.ts` & `src/game/sfx.ts`: soundtrack player with mute/volume persistence and procedural Web Audio SFX synthesizer (gameplay + tactile UI SFX).
 - `src/game/feedback.ts`: hitstop, glitch/impact pulse, and cursor mode store.
-- `src/game/leaderboard.ts` & `src/lib/leaderboard-store.ts`: Global Top 10 leaderboard client + server JSON persistence with `localStorage` fallback.
+- `src/game/leaderboard.ts` & `src/lib/leaderboard-store.ts`: Global Top 10 leaderboard client (fetch and submit against `/api/leaderboard` with `localStorage` plus session-memory fallback when offline) and server persistence (`applySubmission`, `normalizeEntries`, `submitLeaderboardEntry`) over the Blob or file backend.
+- `src/lib/leaderboard-blob.ts`: Vercel Blob transport (`blobConfigured`, `blobReadRaw`, `blobWriteCas`), true ETag compare-and-set writes via `put` `ifMatch`, one JSON blob per environment at `void-chaser/leaderboard-v1-{env}.json`.
+- `app/api/leaderboard/route.ts`: validated GET/POST leaderboard route; `LeaderboardUnavailableError` maps to HTTP 503 with a generic message.
+- `tools/seed-leaderboard.mjs`: Phase 11.3 seed tool that imports an existing top 10 JSON file into the production blob once.
 - `src/game/system.ts`: decorative `BODIES` catalog for `PlanetParade` and `TEXTURE_MANIFEST` (CC BY 4.0 credits).
 - `src/game/types.ts`: sole shared-shape authority for the whole codebase.
 - `src/game/pause.ts`: pause store shared by the rig (freezes the sim) and the shell (renders the pause/settings modal).
@@ -36,16 +39,28 @@ Void Chaser: zero-install 3D endless arcade space dash (Subway Surfers in space)
 - `src/components/GlitchOverlay.tsx`: Bayer-dithered impact frame, RGB glitch tear, and critical hull edge vignette.
 - `src/components/TacticalCursor.tsx`: adaptive crosshair reticle with interactive target-lock and ship orbit morphing.
 - `src/lib/texture-manager.ts`: shared photo texture singleton over `TextureManager`.
-- `app/api/mcp/route.ts` & `tools/mcp-smoke.mjs`: 6-tool MCP endpoint (`get_manifest`, `get_system_catalog`, `get_director`, `get_honesty`, `get_texture_credits`, `get_leaderboard`) and production smoke check.
+- `app/api/mcp/route.ts` & `tools/mcp-smoke.mjs`: 6-tool MCP endpoint (`get_manifest`, `get_system_catalog`, `get_director`, `get_honesty`, `get_texture_credits`, `get_leaderboard`; the leaderboard payload degrades to `source: "unavailable"` on a storage outage) and production smoke check.
 
 ## Data flow
 
 Keyboard to `EndlessRig` intent to `stepRunner` to stream advance to swept collision sweep to dispatch (crash, collect, or near-miss) to `HUD` at 10 Hz and `FlightDirector` bounties/debrief. Score recomputes inside the step from distance, crystals, and bonus points; best score saves on the crashed transition.
 
+Leaderboard: a qualifying run posts to `/api/leaderboard`; `submitLeaderboardEntry` reads the current board (Blob or file), computes rank with the pure `applySubmission`, and commits with an ETag compare-and-set write (Blob mode) or an atomic file write (fallback mode). Responses feed the Top 5 title preview and the LeaderboardModal; the client keeps a `localStorage` fallback board when the network or storage is unavailable.
+
+## Leaderboard storage (Vercel Blob, shipped Phase 11.2)
+
+- One JSON blob per deployment environment at `void-chaser/leaderboard-v1-{VERCEL_ENV|local}.json`, so previews never touch the judged board.
+- `src/lib/leaderboard-blob.ts` is transport only: `blobConfigured`, `blobReadRaw` (`get` with `useCache: false`, returns raw text plus the ETag, null on a missing blob), `blobWriteCas` (`put` with `ifMatch` against the read ETag, `BlobPreconditionFailedError` reads as a conflict).
+- The installed `@vercel/blob` 2.9.0 exposes conditional writes (confirmed at install time), so writes are true compare-and-set rather than the earlier approved write-then-verify fallback.
+- The submit loop is read, `applySubmission`, CAS write, up to 3 attempts; a conflict re-reads and recomputes, and exhaustion returns `saved: false` honestly with the latest board.
+- `BLOB_READ_WRITE_TOKEN` presence is the only switch: when set, Blob is the only backend (errors never fall back to files, no split-brain); when absent, the JSON file fallback (`data/leaderboard.json` with an `os.tmpdir()` fallback) serves the same shape.
+- Storage outages surface as `LeaderboardUnavailableError`; `app/api/leaderboard/route.ts` maps it to HTTP 503 with a generic message, and the MCP `get_leaderboard` payload degrades to `source: "unavailable"`.
+- Residual risk: the create path (first-ever write) carries no precondition, so a concurrent first-write pair can lose one entry. Every later write is atomic. (D-008)
+
 ## Testing gates
 
 - `npx tsc --noEmit` must pass before a phase closes.
-- `npx vitest run`: unit tests across `src/game/*.test.ts`.
+- `npx vitest run`: unit tests across `src/game/*.test.ts` and `src/lib/*.test.ts`.
 - `npm run build`: production build must succeed.
 - `npm run smoke`: MCP regression checks over a production build (`get_manifest`, `get_honesty`, `get_leaderboard`, 6-tool list).
 
@@ -55,6 +70,7 @@ Keyboard to `EndlessRig` intent to `stepRunner` to stream advance to swept colli
 - HB-008: shared shapes live only in `src/game/types.ts`.
 - HB-016: `activeCount` prefix rule; every consumer reads live stream records only through `[0, activeCount)`.
 - HB-003: type check must pass before a phase closes.
+- HB-042/043/044: deferred review Lows from the leaderboard wave (server-side error logging, `writeGlobalLeaderboard` configured-backend guard, skip-guarded real-store tests), recorded in D-008.
 
 ## Brand
 
