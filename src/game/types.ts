@@ -380,3 +380,11 @@ export interface LeaderboardEntry {
   /** ISO date the score was set. */
   date: string;
 }
+
+/** Result of submitting a leaderboard entry: trimmed top 10, 1-based rank when saved. */
+export interface LeaderboardSubmission {
+  entries: LeaderboardEntry[];
+  /** 1-based position when the entry qualified, null otherwise. */
+  rank: number | null;
+  saved: boolean;
+}

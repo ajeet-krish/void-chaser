@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { LeaderboardEntry } from "../../../src/game/types";
 import {
-  LEADERBOARD_LIMIT,
   LEADERBOARD_NAME_MAX,
   LEADERBOARD_SCORE_MAX,
+  applySubmission,
   readGlobalLeaderboard,
   writeGlobalLeaderboard,
 } from "../../../src/lib/leaderboard-store";
@@ -72,22 +72,19 @@ export async function POST(request: NextRequest) {
 
   const current = await readGlobalLeaderboard();
   // Retro arcade rule: keep every qualifying run in top 10 history.
-  const next = [...current, entry];
-  next.sort((a, b) => b.score - a.score);
-  const trimmed = next.slice(0, LEADERBOARD_LIMIT);
-  const rankIdx = trimmed.findIndex((row) => row.id === id);
+  const result = applySubmission(current, entry);
 
-  if (rankIdx >= 0) {
-    await writeGlobalLeaderboard(trimmed);
+  if (result.saved) {
+    await writeGlobalLeaderboard(result.entries);
   }
 
   return NextResponse.json(
     {
-      entries: trimmed,
-      rank: rankIdx >= 0 ? rankIdx + 1 : null,
-      saved: rankIdx >= 0,
+      entries: result.entries,
+      rank: result.rank,
+      saved: result.saved,
       source: "global",
     },
-    { status: rankIdx >= 0 ? 201 : 200 },
+    { status: result.saved ? 201 : 200 },
   );
 }

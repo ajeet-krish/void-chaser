@@ -91,3 +91,7 @@ Required order: `npx tsc --noEmit` -> `npm run build` -> `npm test` -> `npm run 
 | 8 | Push to GitHub and deploy Void Chaser to Santai codebase 843 | Complete |
 | 9 | Ship GLB fixes, Coins to Crystals rename, mirror sync and redeploy | Complete |
 | 10 | Hackathon cleanup (remove stale orbital mechanics), unified holographic modals, LeaderboardModal, top-5 home board, Director HUD lift, product README | Complete |
+| 11.1 | Leaderboard migration L1: behavior-neutral extraction (applySubmission, FileStorePaths, 32 tests) | Complete |
+| 11.2 | Leaderboard migration L2: Upstash Redis backend, dispatch, 503 contract, AGENTS.md facts | In Progress |
+| 11.3 | Leaderboard migration L3: architecture snapshot, decision D-008, seed script | Pending |
+| 11.4 | Leaderboard migration L4: Vercel provisioning, Upstash env, deploy, live verification | Pending |
